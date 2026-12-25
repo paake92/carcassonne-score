@@ -17,7 +17,7 @@ async function run() {
             (value === undefined ? '' : '[data-value="' + value + '"]'));
         const open = id => click('.player-header[data-id="' + id + '"]');
         const scores = async expected => {
-            const actual = await page.evaluate(() => JSON.parse(localStorage.carcassonneState)
+            const actual = await page.evaluate(() => JSON.parse(localStorage.carcassonneState).players
                 .sort((a,b) => a.id.localeCompare(b.id)).map(p => p.score));
             assert.deepEqual(actual, expected);
         };
@@ -45,6 +45,7 @@ async function run() {
         await click('.player-card:last-child button[data-action="toggle"]');
         await page.fill('.open input', 'Extra');
         await click(remove);
+        assert.equal(await page.evaluate(() => JSON.parse(localStorage.carcassonnePrevious).players.at(-1).name), 'Extra');
         await page.reload();
         assert.equal(await page.locator('.player-card').count(), 2);
         await click('.player-card:first-child button[data-action="toggle"]');
@@ -78,7 +79,11 @@ async function run() {
         await open(0);
         await tap('undo');
         await scores([0, 0, 0]);
+        const header = await page.locator('.player-header').last().elementHandle();
+        const keypad = await page.locator('.score-num').first().elementHandle();
+        assert.equal(await page.locator('.scoring-grid').count(), 1);
         await tap('score', 9);
+        assert.ok(await keypad.evaluate(el => el.isConnected));
         await tap('score', 4);
         await tap('mode');
         await tap('score', -1);
@@ -92,6 +97,8 @@ async function run() {
         assert.match(await page.textContent('.open [data-action="apply"]'), /2 players/);
         await tap('apply');
         await scores([13, 13, 0]);
+        assert.ok(await header.evaluate(el => el.isConnected));
+        assert.equal(await page.locator('.scoring-grid').count(), 0);
         assert.deepEqual(await page.locator('.score-change').allTextContents(), ['+13', '+13']);
         assert.equal(await page.evaluate(() => document.querySelector('.player-card').getAnimations().length), 0);
         await page.waitForFunction(() => document.querySelector('.score-value').textContent === '13');
@@ -117,7 +124,7 @@ async function run() {
         assert.equal((await page.textContent('.open .pending-score')).trim(), '-5');
         await tap('share', 0);
         await tap('apply');
-        assert.equal(await page.textContent('.score-change'), '-5');
+        assert.equal(await page.textContent('.player-card:last-child .score-change'), '-5');
         await page.reload();
         await scores([13, 13, -5]);
         await click('#undoAction');
@@ -150,12 +157,14 @@ async function run() {
         await scores([0, 3, 0]);
         await click('#settingsBtn');
         await rematch(true);
+        assert.equal(await page.evaluate(() => JSON.parse(localStorage.carcassonnePrevious).players[0].score), 3);
         await page.reload();
         await scores([0, 0, 0]);
         assert.deepEqual(await page.locator('.player-name').allTextContents(), ['Alex', 'B <Red>', 'C']);
         assert.deepEqual(await page.locator('.player-header path').evaluateAll(paths =>
             paths.map(p => p.getAttribute('fill'))), ['#FFDD00', '#D7263D', '#0072BB']);
-        assert.equal(await page.locator('.history span').count(), 0);
+        assert.ok(await page.evaluate(() => JSON.parse(localStorage.carcassonneState).players
+            .every(p => p.history.length === 0)));
         assert.equal(await page.isVisible('#controls'), false);
         assert.equal(await page.isVisible('#undoAction'), false);
         await open(0);
@@ -196,6 +205,25 @@ async function run() {
         await click('#accept');
         await page.waitForSelector('#controls');
         await page.reload();
+        await scores([0, 0]);
+        await click('#settingsBtn');
+        await click('#restoreOption');
+        assert.match(await page.textContent('#promptMessage'), /Alex — 8/);
+        await click('#decline');
+        await scores([0, 0]);
+        await click('#restoreOption');
+        await click('#accept');
+        await page.waitForSelector('#undoAction');
+        await scores([8, 0, 0]);
+        await page.evaluate(() => localStorage.carcassonneState = '{bad');
+        await page.reload();
+        assert.match(await page.textContent('#promptMessage'), /recovered/);
+        await click('#accept');
+        await scores([8, 0, 0]);
+        await click('#settingsBtn');
+        await click('#restoreOption');
+        await click('#accept');
+        await page.waitForSelector('#controls');
         await scores([0, 0]);
         assert.equal(await page.isVisible('#controls'), true);
         assert.equal(await page.isVisible('#undoAction'), false);
