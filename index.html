@@ -40,14 +40,13 @@
             box-sizing: border-box;
         }
 
-        html,
-        body {
-            height: 100%;
+        html {
             font-size: 18px;
-            /* overflow: hidden; 🔑 prevent phantom scrollbar */
         }
 
         body {
+            display: flow-root;
+            min-height: 100vh;
             margin: 0;
             padding: 0px;
             font-family: system-ui, sans-serif;
@@ -199,7 +198,7 @@
 
 
         .player-name {
-            font-size: 46px;
+            font-size: calc(46px * var(--player-scale, 1));
             font-weight: 700;
             flex: 1;
             padding-left: 18px;
@@ -215,13 +214,13 @@
         }
 
         .meeple {
-            width: 64px;
-            height: 64px;
+            width: calc(64px * var(--player-scale, 1));
+            height: auto;
             filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.7));
         }
 
         .score-value {
-            font-size: 82px;
+            font-size: calc(82px * var(--player-scale, 1));
             font-weight: 900;
             line-height: 1;
             padding-right: 18px;
@@ -344,36 +343,118 @@
         }
 
 
-        #settingsPanel {
-            position: fixed;
-            bottom: 80px;
-            right: 20px;
-
-            background: #0f172a;
-            border: 1px solid #334155;
-            width: 220px;
-            padding: 10px;
-            border-radius: 10px;
-
-            max-height: 70vh;
-            /* 🔑 limit height */
-            overflow-y: auto;
-            /* 🔑 enable scroll */
-
-            display: none;
+        #settingsBtn { z-index: 3; }
+        #settingsPanel, dialog {
+            color: #ffefd2;
+            background: linear-gradient(145deg, #39271e, #1d1513 75%);
+            border: 1px solid #c79962;
+            border-radius: 16px;
+            padding: 18px;
+            box-shadow: inset 0 0 0 4px #251914, 0 10px 36px #0009;
         }
 
+        #settingsPanel {
+            position: fixed;
+            z-index: 4;
+            bottom: 80px;
+            right: 12px;
+            width: min(320px, 100% - 24px);
+            max-height: calc(100dvh - 94px);
+            overflow-y: auto;
+            overscroll-behavior: contain;
+        }
 
-        .settings-option {
-            padding: 8px;
-            background: #1e293b;
-            border-radius: 8px;
-            margin-bottom: 6px;
+        #settingsPanel h2, dialog h2 {
+            font: bold 28px "IM Fell English SC", serif;
+            margin: 0;
+        }
+
+        #settingsPanel h3 {
+            font: 600 13px system-ui;
+            letter-spacing: .1em;
+            text-transform: uppercase;
+            color: #e6ba7c;
+            margin: 14px 0 6px;
+        }
+
+        #settingsPanel button, #settingsPanel select, dialog button {
+            background: #ffdfa110;
+            color: inherit;
+            border: 1px solid #ac835e80;
+            border-radius: 9px;
+            padding: 9px 12px;
+            font: 16px system-ui;
+            min-height: 42px;
             cursor: pointer;
         }
 
-        .settings-option:hover {
-            background: #334155;
+        #settingsPanel button:not([hidden]), #settingsPanel select {
+            display: block;
+            margin-top: 4px;
+            width: 100%;
+        }
+
+        #settingsPanel select option { background: #30221b; }
+        #settingsPanel button:hover, dialog button:hover { background: #ffffff20; }
+        #settingsPanel #closeSettings { float: right; width: 42px; margin: -4px 0 0; }
+        #settingsPanel #resetOption, #prompt #accept.danger { background: #772d22; }
+        dialog { width: min(390px, 100% - 28px); text-align: center; overflow-wrap: anywhere; }
+        dialog::backdrop { background: #100a07aa; backdrop-filter: blur(3px); }
+        #prompt p { line-height: 1.5; margin: 14px 0 20px; }
+        #prompt form, .name-actions { display: flex; justify-content: center; gap: 10px; }
+        dialog #accept, #saveNames { background: #f5cd85; color: #2e1b10; font-weight: bold; }
+        #prompt #accept.danger { color: white; }
+
+        #nameFields {
+            display: grid;
+            gap: 10px;
+            max-height: 55dvh;
+            overflow-y: auto;
+            padding: 4px;
+            margin: 14px 0;
+        }
+
+        #nameFields label {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        #nameFields .meeple { width: 36px; flex: none; }
+        #nameFields input {
+            flex: 1;
+            min-width: 0;
+            border: 1px solid #ad875d;
+            border-radius: 8px;
+            background: #fff0d3;
+            color: #311d10;
+            padding: 10px;
+            font: 18px system-ui;
+        }
+
+        .player-card { position: relative; }
+        .score-panel { position: relative; }
+        .score-change {
+            position: absolute;
+            right: calc(100% + 4px);
+            top: 14%;
+            pointer-events: none;
+            padding: 2px 8px;
+            border-radius: 12px;
+            color: #a4ffbd;
+            background: #121b19;
+            border: 1px solid currentColor;
+            font: bold clamp(16px, 4cqi, 25px) system-ui;
+            box-shadow: 0 3px 8px #0006;
+            animation: float-points 1.25s ease-out forwards;
+        }
+
+        .player-header:has(.score-change) .player-name { padding-right: clamp(52px, 12cqi, 88px); }
+        .score-change.negative { color: #ffafa1; background: #361713; }
+        @keyframes float-points {
+            from { transform: translateY(28%); }
+            70% { opacity: 1; }
+            to { transform: translateY(-45%); opacity: 0; }
         }
 
         .score-btn img {
@@ -492,43 +573,75 @@
             --text-soft: #94a3b8;
         }
 
-        body[data-theme="dark"] #startGameBtn {
-            background: #2563eb;
-            border-color: #3b82f6;
+        body.setup {
+            background-color: #211710;
+            background-image: url("images/bg-setup.png");
         }
 
-        body[data-theme="dark"] #startGameBtn:hover {
-            background: #1d4ed8;
+        body.setup::before { display: none; }
+        body.setup h1 { color: #ffebc5; text-shadow: 0 2px 6px #000; }
+        body.setup #app { width: min(94%, 680px); }
+
+        .setup .subtitle {
+            color: #ffe4ae;
+            font-weight: 600;
+            margin: 6px auto 16px;
+            text-shadow: 0 1px 5px #000;
         }
 
-
-        #editBtn {
-            position: fixed;
-            bottom: 20px;
-            right: 76px;
-            /* next to settings */
-
-            width: 48px;
-            height: 48px;
-
-            display: flex;
-            align-items: center;
-            justify-content: center;
-
-            font-size: 24px;
-            line-height: 1;
-
-            border-radius: 50%;
-            background: #1e293b;
-            border: 1px solid #475569;
-
-            padding: 0;
+        .setup .player-header { gap: 8px; }
+        .setup .player-name {
+            padding-left: 0;
+            font-size: calc(clamp(20px, 6cqi, 34px) * var(--player-scale, 1));
+            text-shadow: 0 1px 4px #0008;
         }
 
-        /* Active edit mode */
-        #editBtn.active {
-            background: #334155;
-            box-shadow: 0 0 0 2px #38bdf8;
+        .setup .meeple {
+            width: calc(clamp(30px, 10cqi, 52px) * var(--player-scale, 1));
+            flex: none;
+        }
+
+        .setup .chip {
+            background: #291d16;
+            color: #fff3da;
+            margin-left: 0;
+            max-width: 100%;
+        }
+
+        .setup .chip input { color: white; }
+        .setup .chip input:focus { outline: 1px solid #dfbf8a; }
+        .setup .player-header button, #controls button {
+            background: #30221b;
+            border-color: #d3aa73;
+            color: #ffedce;
+            min-height: 42px;
+        }
+
+        .setup .player-header button {
+            font-size: 15px;
+            padding: 8px clamp(8px, 2cqi, 16px);
+        }
+
+        .setup .player-header [data-action="remove"], #controls #resetBtn {
+            background: #601f1c;
+            border-color: #d69978;
+        }
+
+        #controls #startGameBtn {
+            background: #f5cd85;
+            color: #301c0e;
+            font-weight: 700;
+        }
+
+        .setup .player-header button:hover, #controls button:hover {
+            filter: brightness(1.2);
+        }
+
+        #controls button:disabled { opacity: .6; cursor: default; }
+
+        @container (max-width: 380px) {
+            .setup .player-header { gap: 4px; }
+            .setup .player-header button { font-size: 14px; padding: 6px; }
         }
 
         /* Names & titles — REVERT */
@@ -628,23 +741,61 @@
             opacity: 0.9;
         }
 
-        .row.history span:has(:contains("-")) {
-            opacity: 0.75;
+        #lastAction, .share-row, .calculation {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
         }
+
+        #lastAction {
+            justify-content: center;
+        }
+
+        #lastAction[hidden] { display: none; }
+
+        #lastAction button, .share-row button, .calculation button {
+            background: #31231b;
+            border: 1px solid #dfbf8a;
+            color: #fff3da;
+            font-size: 16px;
+            min-height: 42px;
+            max-width: 100%;
+            overflow-wrap: anywhere;
+        }
+
+        .share-row button::before {
+            content: "";
+            display: inline-block;
+            width: 14px;
+            height: 14px;
+            margin-right: 7px;
+            border-radius: 50%;
+            background: var(--color);
+            border: 1px solid #ad9473;
+            vertical-align: middle;
+        }
+
+        .share-row button[aria-pressed="true"] {
+            background: #fff0cc;
+            color: #302117;
+            box-shadow: inset 0 0 0 2px #805125;
+        }
+
+        .calculation {
+            justify-content: center;
+            overflow-wrap: anywhere;
+            font-variant-numeric: tabular-nums;
+            margin: 0;
+        }
+
+        .scoring-right { min-width: 0; }
 
         #startGameBtn {
             font-size: 20px;
             padding: 12px 22px;
             /* font-weight: 700; */
-        }
-
-        .player-card {
-            will-change: transform;
-        }
-
-        .player-card.moved {
-            box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.6),
-                0 12px 30px rgba(0, 0, 0, 0.4);
         }
 
         /* Scoring layout */
@@ -674,13 +825,12 @@
 
         @container (max-width: 520px) {
             .player-name {
-                font-size: clamp(22px, 7cqi, 36px);
+                font-size: calc(clamp(22px, 7cqi, 36px) * var(--player-scale, 1));
                 padding-left: 6px;
             }
 
             .meeple {
-                width: 11cqi;
-                height: 11cqi;
+                width: calc(11cqi * var(--player-scale, 1));
             }
 
             .score-panel {
@@ -688,7 +838,7 @@
             }
 
             .score-value {
-                font-size: 13cqi;
+                font-size: calc(13cqi * var(--player-scale, 1));
                 padding-right: 6px;
             }
 
@@ -701,7 +851,7 @@
 
 <body>
     <h1>Carcassonne Scores</h1>
-    <div class="subtitle">Tap a player to open scoring • Add Score</div>
+    <div class="subtitle">Game setup</div>
 
     <div id="controls">
         <button id="startGameBtn">▶ Start Game</button>
@@ -710,53 +860,82 @@
     </div>
 
     <div id="app">
+        <div id="lastAction" hidden><button id="undoAction"></button></div>
         <div id="playersContainer"></div>
     </div>
 
-    <button id="editBtn" title="Edit players">✏️</button>
-    <button id="settingsBtn">⚙️</button>
+    <button id="settingsBtn" aria-controls="settingsPanel" aria-expanded="false" aria-label="Settings">⚙️</button>
+    <aside id="settingsPanel" aria-label="Settings" hidden>
+        <button id="closeSettings" aria-label="Close settings">✕</button>
+        <h2>Settings</h2>
+        <section>
+            <h3>Appearance</h3>
+            <button id="fullscreenBtn">Enter fullscreen</button>
+            <select id="widthChoice" aria-label="Scoreboard width" onchange="setWidth(this.value)">
+                <option value="400px">Width · Compact</option>
+                <option value="600px">Width · Standard</option>
+                <option value="900px">Width · Wide</option>
+                <option value="100%">Width · Full</option>
+            </select>
+            <select id="playerScale" aria-label="Player name, meeple and score size">
+                <option value="1">Text size · Default</option>
+                <option value="1.25">Text size · Large (125%)</option>
+                <option value="1.5">Text size · Extra large (150%)</option>
+            </select>
+            <button onclick="toggleDarkMode()">Theme · <span id="themeState">Light</span></button>
+            <button onclick="toggleSeason()">Season · <span id="seasonState">Summer</span></button>
+            <button onclick="toggleScoreStyle()">Numbers · <span id="scoreStyleState">Tile</span></button>
+        </section>
+        <section>
+            <h3>Sound</h3>
+            <button onclick="toggleSound()"><span id="soundIcon">🔊</span> Effects · <span id="soundState">On</span></button>
+        </section>
+        <section>
+            <h3>Game management</h3>
+            <button id="editNames" aria-haspopup="dialog">Edit player names</button>
+            <button id="backToSetup" onclick="resumeSetup()">Back to setup</button>
+            <button id="rematchOption" onclick="rematch()">Rematch · Keep players</button>
+            <button id="resetOption" onclick="resetGame()">Reset game</button>
+        </section>
+    </aside>
 
+    <dialog id="nameEditor" aria-labelledby="nameTitle">
+        <h2 id="nameTitle">Edit player names</h2>
+        <form id="nameForm" autocomplete="off">
+            <div id="nameFields"></div>
+            <div class="name-actions">
+                <button type="button" id="cancelNames">Cancel</button>
+                <button type="submit" id="saveNames">Save names</button>
+            </div>
+        </form>
+    </dialog>
 
-
-    <!-- ==================== -->
-    <!--    SETTINGS PANEL    -->
-    <!-- ==================== -->
-    <div id="settingsPanel">
-        <strong style="display:block; margin-bottom:6px; padding-left: 1px;">Settings</strong>
-
-        <div class="settings-option" onclick="setWidth('400px')">Compact</div>
-        <div class="settings-option" onclick="setWidth('600px')">Standard</div>
-        <div class="settings-option" onclick="setWidth('900px')">Wide</div>
-        <div class="settings-option" onclick="setWidth('100%')">Full Width</div>
-        <div class="settings-option" onclick="resetGame()">
-            🔄 Reset Game
-        </div>
-        <div class="settings-option" onclick="confirm('Resume setup mode?') && resumeSetup()">
-            ⏪ Back to Setup
-        </div>
-        <div class="settings-option" onclick="toggleScoreStyle()">
-            🔢 Numbers: <span id="scoreStyleState">Tile</span>
-        </div>
-        <div class="settings-option" onclick="toggleSound()">
-            <span id="soundIcon">🔊</span>
-            Sound: <span id="soundState">On</span>
-        </div>
-        <div class="settings-option" onclick="toggleDarkMode()">
-            🌙 Theme: <span id="themeState">Light</span>
-        </div>
-        <div class="settings-option" onclick="toggleSeason()">
-            ❄️ Season: <span id="seasonState">Summer</span>
-        </div>
-
-        <div class="settings-option" id="editPlayersOption" onclick="setEditMode(true)">
-            ✏️ Edit Players
-        </div>
-    </div>
-
+    <dialog id="prompt" aria-labelledby="promptTitle" aria-describedby="promptMessage">
+        <h2 id="promptTitle"></h2>
+        <p id="promptMessage"></p>
+        <form method="dialog">
+            <button id="decline" value="cancel" autofocus>Cancel</button>
+            <button id="accept" value="accept"></button>
+        </form>
+    </dialog>
 
     <script>
+        const promptBox = document.getElementById("prompt");
+        function showPrompt(title, message, action, danger = false) {
+            document.getElementById("promptTitle").textContent = title;
+            document.getElementById("promptMessage").textContent = message;
+            const accept = document.getElementById("accept");
+            accept.textContent = action || "OK";
+            accept.classList.toggle("danger", danger);
+            document.getElementById("decline").hidden = !action;
+            promptBox.returnValue = "";
+            promptBox.showModal();
+            return new Promise(resolve => {
+                promptBox.addEventListener("close", () => resolve(promptBox.returnValue === "accept"), { once: true });
+            });
+        }
+
         let darkMode = false;
-        let editMode = false;
         let boldScoreStyle = false;
         // Keep scoring usable when browser storage is blocked or full.
         let storageWarningShown = false;
@@ -767,7 +946,7 @@
             } catch {
                 if (!storageWarningShown) {
                     storageWarningShown = true;
-                    alert("Browser storage unavailable. Changes may be lost on reload.");
+                    showPrompt("Storage unavailable", "Browser storage unavailable. Changes may be lost on reload.");
                 }
                 return null;
             }
@@ -828,18 +1007,6 @@
             document.body.dataset.scoreStyle = "tile";
         }
 
-        const editBtn = document.getElementById("editBtn");
-
-        editBtn.onclick = () => setEditMode(!editMode);
-
-        function setEditMode(enabled) {
-            if (gameStarted) return;
-            editMode = enabled;
-            settingsPanel.style.display = "none";
-            selectedPlayer = null;
-            render(false);
-        }
-
         let scrollTimer;
         function scrollPlayerIntoView(id) {
             clearTimeout(scrollTimer);
@@ -851,14 +1018,16 @@
 
                 if (!card) return;
 
+                const rect = card.getBoundingClientRect();
+                if (rect.top >= 0 && rect.bottom <= window.innerHeight) return;
                 const y =
-                    card.getBoundingClientRect().top +
+                    rect.top +
                     window.scrollY -
                     16; // top padding offset
 
                 window.scrollTo({
                     top: y,
-                    behavior: "smooth"
+                    behavior: reducedMotion.matches ? "instant" : "smooth"
                 });
             }, 120);
         }
@@ -893,12 +1062,12 @@
             "#FFDD00", // Yellow
             "#D7263D", // Red
             "#0072BB", // Blue
-            "#2ECC71", // Green
             "#1A1A1A", // Black
+            "#FFFFFF", // White
             "#d55eb2", // Pink
+            "#2ECC71", // Green
             "#FF8C00", // Orange
             "#6A0DAD", // Purple
-            "#FFFFFF", // Grey
             "#716e73", // Grey
             "#64cae4" // Ice
         ];
@@ -986,19 +1155,65 @@
         function setWidth(w) {
             document.getElementById("app").style.maxWidth = w;
             storage("uiWidth", w);
-            document.getElementById("settingsPanel").style.display = "none";
+            document.getElementById("widthChoice").value = w;
         }
+
+        const playerScale = document.getElementById("playerScale");
+        function applyPlayerScale() {
+            document.getElementById("app").style.setProperty("--player-scale", playerScale.value);
+        }
+        playerScale.value = storage("playerScale") || "1";
+        if (!playerScale.value) playerScale.value = "1";
+        applyPlayerScale();
+        playerScale.onchange = () => {
+            applyPlayerScale();
+            storage("playerScale", playerScale.value);
+        };
 
         /* ---- SETTINGS BUTTON ---- */
         const settingsBtn = document.getElementById("settingsBtn");
         const settingsPanel = document.getElementById("settingsPanel");
 
-        settingsBtn.onclick = (e) => {
-            e.stopPropagation(); // 🔑 prevent body click
-            settingsPanel.style.display =
-                settingsPanel.style.display === "block" ? "none" : "block";
-        };
+        document.getElementById("widthChoice").value = width;
 
+        function setSettingsOpen(open) {
+            settingsPanel.hidden = !open;
+            settingsBtn.setAttribute("aria-expanded", String(open));
+            if (open) {
+                settingsPanel.scrollTop = 0;
+                document.getElementById("closeSettings").focus({ preventScroll: true });
+            } else if (settingsPanel.contains(document.activeElement)) {
+                settingsBtn.focus({ preventScroll: true });
+            }
+        }
+
+        settingsBtn.onclick = () => setSettingsOpen(settingsPanel.hidden);
+        document.getElementById("closeSettings").onclick = () => setSettingsOpen(false);
+        document.addEventListener("keydown", e => {
+            if (e.key === "Escape" && !promptBox.open) setSettingsOpen(false);
+        });
+
+        const fullscreenBtn = document.getElementById("fullscreenBtn");
+        const root = document.documentElement;
+        const isFullscreen = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+        function updateFullscreen() {
+            fullscreenBtn.textContent = isFullscreen() ? "Exit fullscreen" : "Enter fullscreen";
+        }
+        fullscreenBtn.hidden = !(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+        document.addEventListener("fullscreenchange", updateFullscreen);
+        document.addEventListener("webkitfullscreenchange", updateFullscreen);
+        fullscreenBtn.onclick = async () => {
+            try {
+                if (isFullscreen()) {
+                    await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+                } else {
+                    await (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+                }
+                setSettingsOpen(false);
+            } catch {
+                showPrompt("Fullscreen unavailable", "This browser could not switch fullscreen mode.");
+            }
+        };
 
         function createPlayer(index) {
             return {
@@ -1006,7 +1221,8 @@
                 name: `Player ${index}`,
                 color: COLORS[(index - 1) % COLORS.length],
                 score: 0,
-                tmpScore: 0,
+                terms: [],
+                sharedWith: [],
                 history: [],
                 mode: "add",
                 createdAt: Math.max(Date.now(), ...players.map(p => p.createdAt + 1))
@@ -1038,107 +1254,150 @@
         }
 
 
-        function flipReorder(container, applyChanges) {
-            const items = Array.from(container.children);
+        const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
-            // F — First
-            const first = new Map();
-            items.forEach(el => {
-                first.set(el, el.getBoundingClientRect());
-            });
+        function animateScore(card, from, to) {
+            const number = card.querySelector(".score-value");
+            const change = document.createElement("span");
+            const delta = to - from;
+            change.className = "score-change" + (delta < 0 ? " negative" : "");
+            change.textContent = (delta > 0 ? "+" : "") + delta;
+            number.parentElement.appendChild(change);
+            change.addEventListener("animationend", () => change.remove(), { once: true });
 
-            // L — Last (apply DOM changes)
-            applyChanges();
+            const start = performance.now();
+            function tick(now) {
+                if (!number.isConnected) return;
+                const t = Math.min(1, Math.max(0, now - start) / 420);
+                number.textContent = Math.round(to - delta * (1 - t) ** 3);
+                if (t < 1) requestAnimationFrame(tick);
+            }
+            tick(start);
+        }
 
-            requestAnimationFrame(() => {
-                const last = new Map();
-                items.forEach(el => {
-                    last.set(el, el.getBoundingClientRect());
-                });
+        function renderScores() {
+            const container = document.getElementById("playersContainer");
+            const oldOrder = [...container.children];
+            const previous = new Map(oldOrder.map(card => [card, Number(card.dataset.score)]));
+            render();
+            if (reducedMotion.matches) return;
 
-                // I + P
-                items.forEach(el => {
-                    const f = first.get(el);
-                    const l = last.get(el);
-                    if (!f || !l) return;
-
-                    const dx = f.left - l.left;
-                    const dy = f.top - l.top;
-
-                    if (dx || dy) {
-                        el.style.transform = `translate(${dx}px, ${dy}px)`;
-                        el.style.transition = "none";
-
-                        requestAnimationFrame(() => {
-                            el.style.transform = "";
-                            el.style.transition =
-                                "transform 1000ms cubic-bezier(0.22, 1, 0.36, 1)";
-                        });
-                    }
-                });
+            // Compare ranks using the new layout so a closing panel doesn't move every card.
+            const cards = [...container.children];
+            const slots = cards.map(card => card.offsetTop);
+            cards.forEach((card, index) => {
+                const before = previous.get(card);
+                const after = Number(card.dataset.score);
+                const dy = slots[oldOrder.indexOf(card)] - slots[index];
+                if (dy) {
+                    card.animate([
+                        { transform: "translateY(" + dy + "px)", zIndex: dy > 0 ? 2 : 1 },
+                        { transform: "translateY(0)", zIndex: dy > 0 ? 2 : 1 }
+                    ], { duration: 360, easing: "cubic-bezier(.22,.75,.3,1)" });
+                }
+                if (before !== after) animateScore(card, before, after);
             });
         }
 
-
-        function updateTempScore(id, val) {
-            const p = players.find(pl => pl.id === id);
-            p.tmpScore += val;
-            render(false);
+        function pendingTotal(p) {
+            return p.terms.reduce((total, term) => total + term, 0);
         }
 
+        function breakdown(p) {
+            return p.terms.map((n, i) => i === 0 ? String(n) :
+                (n < 0 ? " − " : " + ") + Math.abs(n)).join("");
+        }
+
+        // Entries with the same action number were confirmed together.
+        // Old saves only have per-player history, represented by action zero.
+        function latestAction() {
+            return Math.max(0, ...players.map(p => p.history.at(-1)?.action || 0));
+        }
 
         function applyScore(id) {
-            const p = players.find(pl => pl.id === id);
-            if (!p) return;
-
-            if (p.tmpScore !== 0) {
-                p.score += p.tmpScore;
-                p.history.push(p.tmpScore);
+            const source = players.find(p => p.id === id);
+            const points = pendingTotal(source);
+            if (points !== 0) {
+                const action = latestAction() + 1;
+                for (const p of players) {
+                    if (p !== source && !source.sharedWith.includes(p.id)) continue;
+                    p.score += points;
+                    p.history.push({ points, action });
+                }
+                playSound("confirm", 0.25);
             }
-
-            p.tmpScore = 0;
-            p.mode = "add";
             selectedPlayer = null;
+            renderScores();
+            if (points && navigator.vibrate) navigator.vibrate(20);
+        }
 
+        function updateUndoButton() {
+            const action = latestAction();
+            const bar = document.getElementById("lastAction");
+            bar.hidden = !action || !gameStarted;
+            if (bar.hidden) return;
+            const group = players.filter(p => p.history.at(-1)?.action === action);
+            const points = group[0].history.at(-1).points;
+            const names = group.map(p => p.name || "Unnamed").join(", ");
+            document.getElementById("undoAction").textContent =
+                "↶ Undo last · " + (points > 0 ? "+" : "") + points + " · " + names;
+        }
+
+        document.getElementById("undoAction").onclick = e => {
+            e.stopPropagation();
+            const action = latestAction();
+            if (!action) return;
+            for (const p of players) {
+                if (p.history.at(-1)?.action === action) p.score -= p.history.pop().points;
+            }
+            renderScores();
+        };
+
+        async function rematch() {
+            if (players.length < 2) return;
+            if (!await showPrompt("Start a rematch?", "Keep player names and colors and clear all scores and history.", "Start rematch")) return;
+            for (const p of players) {
+                p.score = 0;
+                p.history = [];
+            }
+            selectedPlayer = null;
+            gameStarted = true;
+            setSettingsOpen(false);
             render();
-            if (navigator.vibrate) navigator.vibrate(20);
         }
 
         function applyGameModeUI() {
-            const controls = document.getElementById("controls");
-            const editBtn = document.getElementById("editBtn");
+            document.body.classList.toggle("setup", !gameStarted);
+            document.getElementById("controls").style.display = gameStarted ? "none" : "flex";
             const subtitle = document.querySelector(".subtitle");
-
-            controls.style.display = gameStarted ? "none" : "flex";
-            editBtn.style.display = gameStarted ? "none" : "flex";
-            subtitle.style.display = gameStarted ? "none" : "block";
-            document.getElementById("editPlayersOption").hidden = gameStarted;
-            if (gameStarted) editMode = false;
-            editBtn.classList.toggle("active", editMode);
+            subtitle.hidden = gameStarted;
+            subtitle.textContent = players.length < 2
+                ? "Game setup · Add at least 2 players"
+                : "Game setup · " + players.length + " players";
+            const start = document.getElementById("startGameBtn");
+            start.disabled = players.length < 2;
+            start.textContent = players.some(p => p.score || p.history.length)
+                ? "▶ Resume Game" : "▶ Start Game";
+            document.getElementById("editNames").hidden = !gameStarted;
+            document.getElementById("backToSetup").hidden = !gameStarted;
+            document.getElementById("rematchOption").hidden = players.length < 2;
         }
 
-        function cancelScore(id) {
-            const p = players.find(pl => pl.id === id);
-            if (!p) return;
-
-            p.tmpScore = 0;
-            p.mode = "add";
-
+        function cancelScore() {
             selectedPlayer = null;
 
             render(false);
         }
 
 
-        function resetGame() {
-            if (!confirm("Reset game and remove all players?")) return;
+        async function resetGame() {
+            if (!await showPrompt("Reset game?", "Remove all players, scores and history and return to setup with two new players.", "Reset game", true)) return;
 
             players = [];
             selectedPlayer = null;
 
             gameStarted = false;
-            editMode = false;
-            settingsPanel.style.display = "none";
+            setSettingsOpen(false);
             players.push(createPlayer(1));
             players.push(createPlayer(2));
             render();
@@ -1150,6 +1409,34 @@
             p.color = col;
             render(false, true);
         }
+
+        const nameEditor = document.getElementById("nameEditor");
+        const nameFields = document.getElementById("nameFields");
+        document.getElementById("editNames").onclick = () => {
+            setSettingsOpen(false);
+            nameFields.replaceChildren();
+            players.forEach((p, index) => {
+                const row = document.createElement("label");
+                row.innerHTML = meepleSVG(p.color);
+                const input = document.createElement("input");
+                input.setAttribute("aria-label", "Player " + (index + 1) + " name");
+                input.name = p.id;
+                input.value = p.name;
+                row.appendChild(input);
+                nameFields.appendChild(row);
+            });
+            nameEditor.showModal();
+            nameFields.scrollTop = 0;
+        };
+
+        document.getElementById("cancelNames").onclick = () => nameEditor.close();
+        document.getElementById("nameForm").onsubmit = event => {
+            event.preventDefault();
+            const names = new FormData(event.currentTarget);
+            for (const p of players) p.name = names.get(p.id).trim() || p.name;
+            nameEditor.close();
+            render(false, true);
+        };
 
         function changeName(id, name) {
             const p = players.find(pl => pl.id === id);
@@ -1169,13 +1456,13 @@
             const p = players.find(pl => pl.id === id);
             if (!p || !p.history.length) return;
             const last = p.history.pop();
-            p.score -= last;
-            render();
+            p.score -= last.points;
+            renderScores();
         }
 
         function saveState() {
             // A pending entry belongs only to the currently open panel.
-            const saved = players.map(({ tmpScore, mode, ...player }) => player);
+            const saved = players.map(({ terms, sharedWith, mode, ...player }) => player);
             storage("carcassonneState", JSON.stringify(saved));
             storage("gameStarted", String(gameStarted));
         }
@@ -1196,8 +1483,18 @@
                     player.name = p.name;
                     player.score = p.score;
                     if (/^#[0-9a-f]{6}$/i.test(p.color)) player.color = p.color;
-                    if (Array.isArray(p.history) && p.history.every(Number.isSafeInteger)) {
-                        player.history = p.history;
+                    if (Array.isArray(p.history)) {
+                        let previous = 0;
+                        for (const item of p.history) {
+                            const entry = Number.isSafeInteger(item) ? { points: item, action: 0 } : item;
+                            if (!Number.isSafeInteger(entry?.points) || !Number.isSafeInteger(entry.action) ||
+                                entry.action < 0 || (previous && entry.action <= previous)) {
+                                player.history = [];
+                                break;
+                            }
+                            player.history.push({ points: entry.points, action: entry.action });
+                            previous = entry.action;
+                        }
                     }
                     if (Number.isFinite(p.createdAt)) player.createdAt = p.createdAt;
                     players.push(player);
@@ -1208,7 +1505,7 @@
             }
             storage("carcassonneStateBackup", raw);
             gameStarted = false;
-            alert("Some saved data could not be loaded. The original was backed up in browser storage.");
+            showPrompt("Saved game", "Some saved data could not be loaded. The original was backed up in browser storage.");
             return players.length > 0;
         }
 
@@ -1221,18 +1518,20 @@
         function resumeSetup() {
             gameStarted = false;
             selectedPlayer = null;
-            settingsPanel.style.display = "none";
+            setSettingsOpen(false);
             render(false, true);
         }
 
 
-        function removePlayer(id) {
-            if (!editMode) return;
+        async function removePlayer(id) {
+            if (gameStarted) return;
 
             const p = players.find(pl => pl.id === id);
             if (!p) return;
 
-            if (!confirm(`Remove "${p.name}" from the game?`)) return;
+            const hasScoringData = p.score !== 0 || p.history.length > 0;
+            if (hasScoringData && !await showPrompt("Remove player?",
+                'Remove "' + p.name + '" and delete their score and history?', "Remove", true)) return;
 
             players = players.filter(pl => pl.id !== id);
             selectedPlayer = null;
@@ -1270,193 +1569,215 @@
                 }
             }
 
-            flipReorder(container, () => {
-                if (sort) players.sort((a, b) => {
-                    if (b.score !== a.score) {
-                        return b.score - a.score;
-                    }
-                    return a.createdAt - b.createdAt; // 🔑 stable
-                });
-
-
-                players.forEach(p => {
-                    let card = cardMap.get(p.id);
-
-                    if (!card) {
-                        card = document.createElement("div");
-                        card.className = "player-card";
-                        cardMap.set(p.id, card);
-                    }
-
-                    const isOpen = selectedPlayer === p.id;
-                    if (!isOpen || editMode) {
-                        p.tmpScore = 0;
-                        p.mode = "add";
-                    }
-                    const isBlackMeeple =
-                        p.color.toLowerCase() === "#1a1a1a" ||
-                        p.color.toLowerCase() === "#000000";
-
-                    card.style.setProperty("--wood-base", shadeColor(p.color, -40));
-                    card.style.setProperty("--wood-dark", shadeColor(p.color, -45));
-
-                    card.classList.toggle("open", isOpen);
-                    card.classList.toggle("black-meeple", isBlackMeeple);
-
-                    const history = p.history.length
-                        ? p.history.map(v => `<span>${v > 0 ? "+" : ""}${v}</span>`).join(" ")
-                        : "<i>No history</i>";
-
-                    card.innerHTML = `
-                <div class="player-header" data-action="toggle" data-id="${p.id}">
-                    <div class="player-name"></div>
-                    <div class="score-panel">
-                        ${meepleSVG(p.color)}
-                        <div class="score-value">${p.score}</div>
-                    </div>
-                </div>
-
-                    <div class="details" style="display:${isOpen ? "block" : "none"};">
-
-                        ${editMode ? `
-                            <!-- ========== EDIT MODE ONLY ========== -->
-                            <div class="row">
-                                <div class="chip">
-                                    Name:
-                                    <input
-                                        oninput="changeName('${p.id}', this.value)">
-                                </div>
-
-                                <div class="chip">
-                                    Color:
-                                    <div class="color-picker">
-                                        ${COLORS.map(c => `
-                                            <button class="color-swatch ${c === p.color ? "active" : ""}"
-                                                    data-action="color"
-                                                    data-id="${p.id}"
-                                                    data-value="${c}"
-                                                    style="background:${c}">
-                                            </button>
-                                        `).join("")}
-                                    </div>
-                                </div>
-
-                                <div class="row" style="margin-top:12px;">
-                                    <button class="score-btn"
-                                            style="
-                                                background:#991b1b;
-                                                width:100%;
-                                                font-size:14px;
-                                            "
-                                            data-action="remove"
-                                            data-id="${p.id}">
-                                        🗑 Remove Player
-                                    </button>
-                                </div>
-                            </div>
-                        ` : `
-
-                            <!-- ========== PLAY MODE ONLY ========== -->
-                                <div class="scoring-grid">
-
-                                <!-- LEFT: scoring input -->
-                                <div class="scoring-left">
-
-                                    <div class="row">
-                                        <button class="score-btn"
-                                                data-action="mode"
-                                                data-id="${p.id}">
-                                            ${p.mode === "add" ? "➕ Add" : "➖ Sub"}
-                                        </button>
-                                    </div>
-
-                                    <div class="row">
-                                        ${Array.from({ length: 10 }, (_, i) => i + 1).map(v => `
-                                            <button class="score-btn score-num"
-                                                    data-action="score"
-                                                    data-id="${p.id}"
-                                                    data-value="${p.mode === "add" ? v : -v}">
-                                                ${v}
-                                            </button>
-                                        `).join("")}
-                                    </div>
-
-                                    <div class="row">
-                                        <button class="score-btn score-icon"
-                                                data-action="score"
-                                                data-id="${p.id}"
-                                                data-value="${p.mode === 'add' ? 9 : -9}">
-                                            <img src="images/monastery.png" class="icon-img">
-                                        </button>
-                                        <button class="score-btn score-icon"
-                                                data-action="score"
-                                                data-id="${p.id}"
-                                                data-value="${p.mode === 'add' ? 2 : -2}">
-                                            <img src="images/city_2.png" class="icon-img">
-                                        </button>
-                                        <button class="score-btn score-icon"
-                                                data-action="score"
-                                                data-id="${p.id}"
-                                                data-value="${p.mode === 'add' ? 2 : -2}">
-                                            <img src="images/inn_3.jpg" class="icon-img">
-                                        </button>
-                                        <button class="score-btn score-icon"
-                                                data-action="score"
-                                                data-id="${p.id}"
-                                                data-value="${p.mode === 'add' ? 3 : -3}">
-                                            <img src="images/cathedral_2.jpg" class="icon-img">
-                                        </button>
-                                    </div>
-
-                                </div>
-
-                                <!-- RIGHT: pending + commit -->
-                                <div class="scoring-right">
-
-                                    <div class="pending-score">
-                                        ${p.tmpScore >= 0 ? "+" : ""}${p.tmpScore}
-                                    </div>
-
-                                    <button class="score-btn"
-                                            style="background:#166534; width:70%; padding-top: 20px; padding-bottom: 20px; margin-top: 12px"
-                                            data-action="apply"
-                                            data-id="${p.id}">
-                                        ✅ Confirm
-                                    </button>
-
-                                    <button class="score-btn"
-                                            style="background:#7f1d1d; width:70%; padding-top: 20px; padding-bottom: 20px;"
-                                            data-action="cancel"
-                                            data-id="${p.id}">
-                                        ✖ Cancel
-                                    </button>
-
-                                </div>
-                            </div>
-
-                            <!-- HISTORY -->
-                            <div class="details-divider"></div>
-                            <div class="history-title">History</div>
-                            <div class="row history">
-                                ${history}
-                            </div>
-
-                            <button class="score-btn"
-                                    data-action="undo"
-                                    data-id="${p.id}">
-                                ↩ Undo
-                            </button>
-
-                        `}
-                    </div>
-
-                `;
-                    card.querySelector(".player-name").textContent = p.name;
-                    if (editMode) card.querySelector("input").value = p.name;
-                    container.appendChild(card);
-                });
+            if (sort) players.sort((a, b) => {
+                if (b.score !== a.score) {
+                    return b.score - a.score;
+                }
+                return a.createdAt - b.createdAt; // 🔑 stable
             });
 
+
+            players.forEach((p, index) => {
+                let card = cardMap.get(p.id);
+
+                if (!card) {
+                    card = document.createElement("div");
+                    card.className = "player-card";
+                    cardMap.set(p.id, card);
+                }
+
+                const isOpen = selectedPlayer === p.id;
+                if (!isOpen || !gameStarted) {
+                    p.terms = [];
+                    p.sharedWith = [];
+                    p.mode = "add";
+                }
+                const isBlackMeeple =
+                    p.color.toLowerCase() === "#1a1a1a" ||
+                    p.color.toLowerCase() === "#000000";
+
+                card.style.setProperty("--wood-base", shadeColor(p.color, -40));
+                card.style.setProperty("--wood-dark", shadeColor(p.color, -45));
+
+                card.classList.toggle("open", isOpen);
+                card.classList.toggle("black-meeple", isBlackMeeple);
+
+                const history = p.history.length
+                    ? p.history.map(({ points: v }) => `<span>${v > 0 ? "+" : ""}${v}</span>`).join(" ")
+                    : "<i>No history</i>";
+
+                card.innerHTML = `
+            <div class="player-header" data-action="toggle" data-id="${p.id}">
+                ${!gameStarted ? meepleSVG(p.color) : ""}
+                <div class="player-name"></div>
+                ${!gameStarted ? `
+                    <button data-action="toggle" data-id="${p.id}" aria-expanded="${isOpen}">
+                        ${isOpen ? "Done" : "Edit"}
+                    </button>
+                    <button data-action="remove" data-id="${p.id}">Remove</button>
+                ` : `
+                <div class="score-panel">
+                    ${meepleSVG(p.color)}
+                    <div class="score-value">${p.score}</div>
+                </div>
+                ` }
+            </div>
+
+                <div class="details" style="display:${isOpen ? "block" : "none"};">
+
+                    ${!gameStarted ? `
+                        <!-- ========== EDIT MODE ONLY ========== -->
+                        <div class="row">
+                            <div class="chip">
+                                Name:
+                                <input aria-label="Player name"
+                                    oninput="changeName('${p.id}', this.value)">
+                            </div>
+
+                            <div class="chip">
+                                Color:
+                                <div class="color-picker">
+                                    ${COLORS.map(c => `
+                                        <button class="color-swatch ${c === p.color ? "active" : ""}"
+                                                data-action="color"
+                                                data-id="${p.id}"
+                                                data-value="${c}"
+                                                style="background:${c}">
+                                        </button>
+                                    `).join("")}
+                                </div>
+                            </div>
+
+                        </div>
+                    ` : `
+
+                        <!-- ========== PLAY MODE ONLY ========== -->
+                            <div class="share-row"></div>
+                            <div class="scoring-grid">
+
+                            <!-- LEFT: scoring input -->
+                            <div class="scoring-left">
+
+                                <div class="row">
+                                    <button class="score-btn"
+                                            data-action="mode"
+                                            data-id="${p.id}">
+                                        ${p.mode === "add" ? "➕ Add" : "➖ Sub"}
+                                    </button>
+                                </div>
+
+                                <div class="row">
+                                    ${Array.from({ length: 10 }, (_, i) => i + 1).map(v => `
+                                        <button class="score-btn score-num"
+                                                data-action="score"
+                                                data-id="${p.id}"
+                                                data-value="${p.mode === "add" ? v : -v}">
+                                            ${v}
+                                        </button>
+                                    `).join("")}
+                                </div>
+
+                                <div class="row">
+                                    <button class="score-btn score-icon"
+                                            data-action="score"
+                                            data-id="${p.id}"
+                                            data-value="${p.mode === 'add' ? 9 : -9}">
+                                        <img src="images/monastery.png" class="icon-img">
+                                    </button>
+                                    <button class="score-btn score-icon"
+                                            data-action="score"
+                                            data-id="${p.id}"
+                                            data-value="${p.mode === 'add' ? 2 : -2}">
+                                        <img src="images/city_2.png" class="icon-img">
+                                    </button>
+                                    <button class="score-btn score-icon"
+                                            data-action="score"
+                                            data-id="${p.id}"
+                                            data-value="${p.mode === 'add' ? 2 : -2}">
+                                        <img src="images/inn_3.jpg" class="icon-img">
+                                    </button>
+                                    <button class="score-btn score-icon"
+                                            data-action="score"
+                                            data-id="${p.id}"
+                                            data-value="${p.mode === 'add' ? 3 : -3}">
+                                        <img src="images/cathedral_2.jpg" class="icon-img">
+                                    </button>
+                                </div>
+
+                            </div>
+
+                            <!-- RIGHT: pending + commit -->
+                            <div class="scoring-right">
+
+                                ${p.terms.length ? `
+                                    <div class="calculation">
+                                        <span>${breakdown(p)} =</span>
+                                        <button data-action="backspace" data-id="${p.id}" aria-label="Remove last term">⌫</button>
+                                    </div>` : ""}
+                                <div class="pending-score" aria-live="polite">
+                                    ${pendingTotal(p) >= 0 ? "+" : ""}${pendingTotal(p)}
+                                </div>
+
+                                <button class="score-btn"
+                                        style="background:#166534; width:70%; padding-top: 20px; padding-bottom: 20px; margin-top: 12px"
+                                        data-action="apply"
+                                        data-id="${p.id}">
+                                    ✅ Confirm${p.sharedWith.length ? " for " + (1 + p.sharedWith.length) + " players" : ""}
+                                </button>
+
+                                <button class="score-btn"
+                                        style="background:#7f1d1d; width:70%; padding-top: 20px; padding-bottom: 20px;"
+                                        data-action="cancel"
+                                        data-id="${p.id}">
+                                    ✖ Cancel
+                                </button>
+
+                            </div>
+                        </div>
+
+                        <!-- HISTORY -->
+                        <div class="details-divider"></div>
+                        <div class="history-title">History</div>
+                        <div class="row history">
+                            ${history}
+                        </div>
+
+                        <button class="score-btn" ${p.history.length ? "" : "disabled"}
+                                data-action="undo"
+                                data-id="${p.id}">
+                            ↩ Undo for this player
+                        </button>
+
+                    `}
+                </div>
+
+            `;
+                card.querySelector(".player-name").textContent = p.name;
+                if (!gameStarted) card.querySelector("input").value = p.name;
+                if (isOpen && gameStarted && players.length > 1) {
+                    const row = card.querySelector(".share-row");
+                    row.textContent = "Also award to";
+                    for (const other of players) {
+                        if (other === p) continue;
+                        const button = document.createElement("button");
+                        const included = p.sharedWith.includes(other.id);
+                        button.dataset.action = "share";
+                        button.dataset.id = p.id;
+                        button.dataset.value = other.id;
+                        button.style.setProperty("--color", other.color);
+                        button.setAttribute("aria-pressed", String(included));
+                        button.textContent = (included ? "✓ " : "") + (other.name || "Unnamed");
+                        row.appendChild(button);
+                    }
+                }
+                card.getAnimations().forEach(animation => animation.cancel());
+                card.dataset.score = p.score;
+                if (container.children[index] !== card) {
+                    container.insertBefore(card, container.children[index] || null);
+                }
+            });
+
+            updateUndoButton();
             if (persist) saveState();
         }
 
@@ -1467,7 +1788,8 @@
 
             const id = el.dataset.id;
             const action = el.dataset.action;
-            const value = Number(el.dataset.value || 0);
+            const player = players.find(p => p.id === id);
+            if (!player) return;
 
             e.stopPropagation();
 
@@ -1482,16 +1804,30 @@
 
                 case "score":
                     playSound("score", 0.25);
-                    updateTempScore(id, value);
+                    player.terms.push(Number(el.dataset.value));
+                    render(false);
                     break;
 
+                case "backspace":
+                    player.terms.pop();
+                    render(false);
+                    break;
+
+                case "share": {
+                    const target = el.dataset.value;
+                    const index = player.sharedWith.indexOf(target);
+                    if (index < 0) player.sharedWith.push(target);
+                    else player.sharedWith.splice(index, 1);
+                    render(false);
+                    break;
+                }
+
                 case "apply":
-                    playSound("confirm", 0.25);
                     applyScore(id);
                     break;
 
                 case "cancel":
-                    cancelScore(id);
+                    cancelScore();
                     break;
 
                 case "remove":
@@ -1523,7 +1859,7 @@
 
         document.getElementById("startGameBtn").onclick = () => {
             if (players.length < 2) {
-                alert("At least 2 players required");
+                showPrompt("Game setup", "At least 2 players required");
                 return;
             }
 
@@ -1541,14 +1877,14 @@
 
 
         document.addEventListener("click", e => {
-            if (!e.target.closest("#settingsBtn, #settingsPanel")) {
-                settingsPanel.style.display = "none";
+            if (!settingsPanel.hidden && !e.target.closest("#settingsBtn, #settingsPanel, #prompt")) {
+                setSettingsOpen(false);
             }
         }, true);
 
         document.body.addEventListener("click", e => {
-            if (selectedPlayer !== null && !e.target.closest(".player-card, #settingsPanel, #controls")) {
-                cancelScore(selectedPlayer);
+            if (selectedPlayer !== null && !e.target.closest(".player-card, #settingsBtn, #settingsPanel, #controls, dialog")) {
+                cancelScore();
             }
         });
 
