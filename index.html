@@ -30,6 +30,11 @@
         <section>
             <h3>Appearance</h3>
             <button id="fullscreenBtn">Enter fullscreen</button>
+            <select id="layoutChoice" aria-label="Layout">
+                <option value="list">Layout · List</option>
+                <option value="columns">Layout · Two columns</option>
+                <option value="tv">Layout · TV scoreboard</option>
+            </select>
             <select id="widthChoice" aria-label="Scoreboard width">
                 <option value="400px">Width · Compact</option>
                 <option value="600px">Width · Standard</option>
@@ -51,6 +56,8 @@
         </section>
         <section>
             <h3>Game management</h3>
+            <button id="wakeToggle" aria-describedby="wakeStatus">Keep screen awake</button>
+            <small id="wakeStatus" role="status"></small>
             <button id="editNames" aria-haspopup="dialog">Edit player names</button>
             <button id="backToSetup">Back to setup</button>
             <button id="rematchOption">Rematch · Keep players</button>
@@ -59,6 +66,14 @@
         </section>
         <small id="offlineStatus" role="status"></small>
     </aside>
+
+    <dialog id="scoreDialog" aria-labelledby="scoreTitle">
+        <div class="score-heading">
+            <h2 id="scoreTitle"></h2>
+            <button id="closeScore" aria-label="Cancel scoring">✕</button>
+        </div>
+        <div id="scoreContent"></div>
+    </dialog>
 
     <dialog id="nameEditor" aria-labelledby="nameTitle">
         <h2 id="nameTitle">Edit player names</h2>

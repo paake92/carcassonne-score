@@ -863,3 +863,123 @@ body[data-score-style="bold"] .score-num {
 .calculation[hidden] { display: none; }
 
 #offlineStatus:not(:empty) { display: block; margin-top: 12px; color: #e6ba7c; }
+
+/* Scoreboard layouts follow the available width, including split-screen tablets. */
+#app:not([data-layout="list"]) #playersContainer {
+    display: grid;
+    gap: clamp(6px, 1cqi, 16px);
+    padding-inline: 8px;
+    grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr));
+}
+
+#app:not([data-layout="list"]) .player-card {
+    margin: 0;
+    container-type: inline-size;
+}
+
+@container (min-width: 620px) {
+    #app[data-layout="columns"] #playersContainer { --columns: 2; }
+}
+@container (min-width: 480px) {
+    #app[data-layout="tv"]:not([data-count="1"]) #playersContainer { --columns: 2; }
+}
+@container (min-width: 840px) {
+    #app[data-layout="tv"]:not([data-count="2"], [data-count="4"]) #playersContainer { --columns: 3; }
+}
+
+#app[data-layout="columns"] .player-header { min-height: 100%; }
+#app[data-layout="columns"] .player-name {
+    padding-left: 1cqi;
+    font-size: calc(min(7cqi, 46px) * var(--player-scale));
+}
+#app[data-layout="columns"] .score-panel { gap: 1cqi; }
+#app[data-layout="columns"] .meeple { width: calc(min(10cqi, 64px) * var(--player-scale)); }
+#app[data-layout="columns"] .score-value {
+    font-size: calc(min(13cqi, 82px) * var(--player-scale));
+    padding-right: 1cqi;
+}
+
+#app[data-layout="tv"] .player-header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    justify-content: center;
+    align-content: center;
+    gap: 4px 8px;
+    padding: clamp(4px, 1.6cqi, 16px);
+    text-shadow: 0 2px 6px #0007;
+}
+#app[data-layout="tv"] .score-panel { display: contents; }
+#app[data-layout="tv"] .meeple {
+    grid-area: 1 / 1;
+    width: calc(min(12cqi, 7dvh) * var(--player-scale));
+}
+#app[data-layout="tv"] .player-name {
+    grid-area: 1 / 2;
+    padding: 0;
+    line-height: 1.2;
+    font-size: calc(min(9cqi, 5.5dvh) * var(--player-scale));
+}
+#app[data-layout="tv"] .score-value {
+    grid-area: 2 / 1 / 3 / 3;
+    text-align: center;
+    padding: 0;
+    font-size: min(36cqi, calc(min(28cqi, 16dvh) * var(--player-scale)));
+    font-variant-numeric: tabular-nums;
+}
+#app[data-layout="tv"] .score-change {
+    top: 45%;
+    right: 3%;
+    font-size: clamp(15px, 5cqi, 32px);
+}
+
+#scoreDialog {
+    width: min(840px, 96vw);
+    max-width: 96vw;
+    max-height: 94dvh;
+    overscroll-behavior: contain;
+    padding: clamp(10px, 2vw, 22px);
+}
+#scoreContent { container-type: inline-size; }
+#scoreDialog .details { display: block; }
+.score-heading { display: flex; align-items: center; gap: 12px; }
+.score-heading::before {
+    content: "";
+    background: var(--player-color);
+    border: 1px solid #fff9;
+    border-radius: 50%;
+    width: 24px;
+    height: 24px;
+    flex: none;
+}
+#scoreTitle { flex: 1; text-align: left; }
+#scoreDialog .score-btn { background-color: #241a15; }
+#scoreDialog .score-btn:hover { filter: brightness(1.3); }
+#scoreDialog button.score-num { padding: 0; font-size: 22px; }
+#scoreDialog button.score-icon { padding: 5px; }
+#scoreDialog .icon-img { width: clamp(42px, 13cqi, 72px); height: auto; aspect-ratio: 1; }
+#scoreDialog button[data-action="apply"] { background: #166534; }
+#scoreDialog button[data-action="cancel"] { background: #7f1d1d; }
+#scoreDialog .share-row button[aria-pressed="true"] { color: #302117; background: #fff0cc; }
+#wakeStatus:not(:empty) { display: block; margin: 6px 0; color: #e6ba7c; }
+#wakeToggle:disabled { opacity: .65; cursor: default; }
+@container (max-width: 520px) {
+    #scoreContent .scoring-right {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        justify-items: center;
+    }
+    #scoreContent .scoring-right :is(.calculation, .pending-score) { grid-column: 1 / -1; }
+    #scoreContent .scoring-right button.score-btn { width: 100%; margin: 0; }
+}
+
+/* Leave the bottom corner clear for Settings on short landscape screens. */
+@media (orientation: landscape) and (max-height: 540px) {
+    body:has(#app[data-layout="tv"]) h1 { font-size: 24px; margin-top: 2px; }
+    #app[data-layout="tv"] { padding-bottom: 6px; }
+    #app[data-layout="tv"] #lastAction { margin-bottom: 4px; }
+    #app[data-layout="tv"] #playersContainer { padding-right: 68px; gap: 6px; }
+    #app[data-layout="tv"] .player-header { padding: 0; gap: 0 6px; }
+    #app[data-layout="tv"] .score-value { font-size: min(35cqi, calc(13dvh * var(--player-scale))); }
+    #app[data-layout="tv"] .meeple { width: calc(5.5dvh * var(--player-scale)); }
+    #app[data-layout="tv"] .player-name { font-size: calc(4.5dvh * var(--player-scale)); }
+}

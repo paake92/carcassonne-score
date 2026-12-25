@@ -1,6 +1,6 @@
 // Bump this revision whenever a cached file changes.
 const prefix = "carcassonne-score:" + self.registration.scope + ":";
-const cacheName = prefix + "1";
+const cacheName = prefix + "2";
 const assets = [
     "index.html", "styles.css", "game-store.js", "app.js",
     "fonts/almendrasc-AlmendraSC-Regular.ttf", "fonts/imfellenglishsc-IMFeENsc28P.ttf",

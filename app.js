@@ -227,15 +227,101 @@ function playSound(name, volume = 0.4) {
 let players = [];
 let selectedPlayer = null;
 
-/* ---- WIDTH SETTINGS ---- */
-const width = storage("uiWidth") || "900px";
-document.getElementById("app").style.maxWidth = width;
+/* ---- SCOREBOARD LAYOUT ---- */
+const app = document.getElementById("app");
+const layoutChoice = document.getElementById("layoutChoice");
+const widthChoice = document.getElementById("widthChoice");
+const scoreDialog = document.getElementById("scoreDialog");
+const scoreContent = document.getElementById("scoreContent");
+layoutChoice.value = storage("layout") || "list";
+if (!layoutChoice.value) layoutChoice.value = "list";
+
+function useScoreDialog() {
+    return gameStarted && layoutChoice.value !== "list";
+}
+
+function applyLayout() {
+    app.dataset.layout = gameStarted ? layoutChoice.value : "list";
+    const tv = layoutChoice.value === "tv";
+    widthChoice.value = storage(tv ? "tvWidth" : "uiWidth") || (tv ? "100%" : "900px");
+    app.style.maxWidth = widthChoice.value;
+}
+
+layoutChoice.onchange = () => {
+    storage("layout", layoutChoice.value);
+    applyLayout();
+    if (selectedPlayer && gameStarted) {
+        setSettingsOpen(false);
+        render(false);
+    }
+};
 
 function setWidth(w) {
-    document.getElementById("app").style.maxWidth = w;
-    storage("uiWidth", w);
-    document.getElementById("widthChoice").value = w;
+    app.style.maxWidth = w;
+    storage(layoutChoice.value === "tv" ? "tvWidth" : "uiWidth", w);
 }
+
+scoreDialog.oncancel = event => {
+    event.preventDefault();
+    cancelScore();
+};
+document.getElementById("closeScore").onclick = cancelScore;
+
+/* ---- KEEP SCREEN AWAKE ---- */
+const wakeToggle = document.getElementById("wakeToggle");
+const wakeStatus = document.getElementById("wakeStatus");
+let keepAwake = storage("keepAwake") !== "off";
+let wakeLock = null;
+let requestingWake = false;
+
+function wantsWakeLock() {
+    return keepAwake && gameStarted && document.visibilityState === "visible";
+}
+
+async function syncWakeLock() {
+    wakeToggle.disabled = !navigator.wakeLock;
+    wakeToggle.setAttribute("aria-pressed", String(keepAwake && !wakeToggle.disabled));
+    wakeToggle.textContent = "Keep screen awake · " + (keepAwake && !wakeToggle.disabled ? "On" : "Off");
+    if (wakeToggle.disabled) {
+        wakeStatus.textContent = "Unavailable in this browser";
+        return;
+    }
+    if (!wantsWakeLock()) {
+        wakeStatus.textContent = keepAwake ? "Waiting for active gameplay" : "";
+        const oldLock = wakeLock;
+        wakeLock = null;
+        if (oldLock) await oldLock.release().catch(() => {});
+        return;
+    }
+    if (wakeLock || requestingWake) return;
+    requestingWake = true;
+    wakeStatus.textContent = "Requesting…";
+    try {
+        const lock = await navigator.wakeLock.request("screen");
+        if (!wantsWakeLock()) {
+            await lock.release();
+            return;
+        }
+        wakeLock = lock;
+        wakeStatus.textContent = "Active";
+        lock.addEventListener("release", () => {
+            if (wakeLock !== lock) return;
+            wakeLock = null;
+            wakeStatus.textContent = "Paused by device · Toggle off and on to retry";
+        }, { once: true });
+    } catch {
+        if (wantsWakeLock()) wakeStatus.textContent = "Unavailable · Toggle off and on to retry";
+    } finally {
+        requestingWake = false;
+    }
+}
+
+wakeToggle.onclick = () => {
+    keepAwake = !keepAwake;
+    storage("keepAwake", keepAwake ? "on" : "off");
+    syncWakeLock();
+};
+document.addEventListener("visibilitychange", syncWakeLock);
 
 const playerScale = document.getElementById("playerScale");
 function applyPlayerScale() {
@@ -253,7 +339,7 @@ playerScale.onchange = () => {
 const settingsBtn = document.getElementById("settingsBtn");
 const settingsPanel = document.getElementById("settingsPanel");
 
-document.getElementById("widthChoice").value = width;
+applyLayout();
 
 function setSettingsOpen(open) {
     settingsPanel.hidden = !open;
@@ -327,7 +413,7 @@ function togglePlayer(id) {
 
     render(false);
 
-    if (opening) {
+    if (opening && !useScoreDialog()) {
         scrollPlayerIntoView(id);
     }
 }
@@ -363,15 +449,18 @@ function renderScores() {
 
     // Compare ranks using the new layout so a closing panel doesn't move every card.
     const cards = [...container.children];
-    const slots = cards.map(card => card.offsetTop);
+    const slots = cards.map(card => ({ x: card.offsetLeft, y: card.offsetTop }));
     cards.forEach((card, index) => {
         const before = previous.get(card);
         const after = Number(card.dataset.score);
-        const dy = slots[oldOrder.indexOf(card)] - slots[index];
-        if (dy) {
+        const oldIndex = oldOrder.indexOf(card);
+        if (oldIndex !== index) {
+            const dx = slots[oldIndex].x - slots[index].x;
+            const dy = slots[oldIndex].y - slots[index].y;
+            const zIndex = oldIndex > index ? 2 : 1;
             card.animate([
-                { transform: "translateY(" + dy + "px)", zIndex: dy > 0 ? 2 : 1 },
-                { transform: "translateY(0)", zIndex: dy > 0 ? 2 : 1 }
+                { transform: "translate(" + dx + "px," + dy + "px)", zIndex },
+                { transform: "translate(0,0)", zIndex }
             ], { duration: 360, easing: "cubic-bezier(.22,.75,.3,1)" });
         }
         if (before !== after) animateScore(card, before, after);
@@ -379,7 +468,7 @@ function renderScores() {
 }
 
 function updatePending(p) {
-    const card = cardMap.get(p.id);
+    const card = cardMap.get(p.id).querySelector(".details") || scoreContent;
     const total = pendingTotal(p);
     card.querySelector(".pending-score").textContent = (total >= 0 ? "+" : "") + total;
     const calculation = card.querySelector(".calculation");
@@ -455,7 +544,14 @@ async function rematch() {
     render();
 }
 
+let previousMode;
 function applyGameModeUI() {
+    app.dataset.count = players.length;
+    if (previousMode !== gameStarted) {
+        previousMode = gameStarted;
+        app.dataset.layout = gameStarted ? layoutChoice.value : "list";
+        syncWakeLock();
+    }
     document.body.classList.toggle("setup", !gameStarted);
     document.getElementById("controls").style.display = gameStarted ? "none" : "flex";
     const subtitle = document.querySelector(".subtitle");
@@ -631,6 +727,9 @@ function render(sort = true, persist = sort) {
     const container = document.getElementById("playersContainer");
 
     applyGameModeUI();
+    const modalPlayer = useScoreDialog() && players.find(p => p.id === selectedPlayer);
+    if (!modalPlayer && scoreDialog.open) scoreDialog.close();
+    scoreContent.replaceChildren();
 
     const ids = new Set(players.map(p => p.id));
     for (const [id, card] of cardMap) {
@@ -852,6 +951,11 @@ function render(sort = true, persist = sort) {
                 row.appendChild(button);
             }
         }
+        if (isOpen && modalPlayer) {
+            document.getElementById("scoreTitle").textContent = (p.name || "Unnamed") + " · " + p.score;
+            scoreDialog.style.setProperty("--player-color", p.color);
+            scoreContent.appendChild(card.querySelector(".details"));
+        }
         card.getAnimations().forEach(animation => animation.cancel());
         card.dataset.score = p.score;
         if (container.children[index] !== card) {
@@ -859,12 +963,16 @@ function render(sort = true, persist = sort) {
         }
     });
 
+    if (modalPlayer && !scoreDialog.open) scoreDialog.showModal();
     updateUndoButton();
     if (persist) saveState();
 }
 
 
-document.getElementById("playersContainer").addEventListener("click", e => {
+document.getElementById("playersContainer").addEventListener("click", handlePlayerClick);
+scoreContent.addEventListener("click", handlePlayerClick);
+
+function handlePlayerClick(e) {
     const el = e.target.closest("[data-action]");
     if (!el) return;
 
@@ -925,7 +1033,7 @@ document.getElementById("playersContainer").addEventListener("click", e => {
             changeColor(id, el.dataset.value);
             break;
     }
-});
+}
 
 
 document.getElementById("widthChoice").onchange = e => setWidth(e.target.value);

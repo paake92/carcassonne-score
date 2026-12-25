@@ -2,6 +2,12 @@
 
 Open `index.html` with its neighboring scripts, styles, fonts, images and sounds in place. No build or server is required for a downloaded copy.
 
+## Playing on a TV or tablet
+
+Under **Settings → Appearance → Layout**, choose List, Two columns or TV scoreboard. The grids open a centered scoring panel. TV starts at full width and remembers its own width setting. Narrow windows automatically reduce the column count. Setup always uses a list.
+
+**Settings → Game management → Keep screen awake** is enabled by default on supported browsers. It requests a screen wake lock during visible gameplay and releases it in setup. Check the status under the toggle. Device power policies can override the request. This does not control a separate TV’s sleep timer.
+
 ## Offline use
 
 On GitHub Pages or localhost, open the app online once and wait for **Ready for offline use** at the bottom of Settings. The service worker caches the app and its assets for that browser profile. Reopen the same URL to play offline. The downloaded copy also works directly from disk, with no service worker.
