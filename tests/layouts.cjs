@@ -23,11 +23,15 @@ async function run() {
                         window.releases++;
                         lock.dispatchEvent(new Event('release'));
                     };
+                    window.currentLock = lock;
                     return lock;
                 }
             } });
         });
-        const click = selector => page.click(selector);
+        const click = async selector => {
+            await page.click(selector);
+            await page.evaluate(() => navigator.locks.request('carcassonne-score:save', () => {}));
+        };
         const counts = () => page.evaluate(() => [window.requests, window.releases]);
         const columns = () => page.evaluate(() =>
             getComputedStyle(document.getElementById('playersContainer')).gridTemplateColumns.split(' ').length);
@@ -78,6 +82,28 @@ async function run() {
             }, state);
         }
         assert.deepEqual(await counts(), [3, 1]);
+        await page.clock.install();
+        const release = () => page.evaluate(() => window.currentLock.release());
+        for (const delay of [1000, 4000, 12000]) {
+            await release();
+            assert.match(await page.textContent('#wakeStatus'), /Retrying/);
+            await page.clock.fastForward(delay);
+            assert.equal(await page.textContent('#wakeStatus'), 'Active');
+        }
+        await release();
+        await page.clock.fastForward(20000);
+        assert.deepEqual(await counts(), [6, 5]);
+        assert.ok(await page.isVisible('#wakeRetry'));
+        await click('#closeSettings');
+        await click('#wakeRetry');
+        assert.equal(await page.textContent('#wakeStatus'), 'Active');
+        assert.equal(await page.isVisible('#wakeRetry'), false);
+        await release();
+        await click('#settingsBtn');
+        await click('#wakeToggle');
+        await page.clock.fastForward(3000);
+        assert.deepEqual(await counts(), [7, 6]);
+        await click('#wakeToggle');
         await click('#closeSettings');
         await page.locator('.player-header').first().click();
         await click('#scoreContent [data-action="mode"]');
@@ -87,7 +113,7 @@ async function run() {
         await page.setViewportSize({width: 320, height: 640});
         assert.equal(await columns(), 1);
         await page.locator('.player-header').first().click();
-        assert.equal(await page.textContent('#scoreContent .pending-score'), '+0');
+        assert.equal(await page.textContent('#scoreContent .pending-score'), '-5');
         assert.ok(await page.evaluate(() => {
             const panel = document.getElementById('scoreDialog');
             return panel.scrollWidth <= panel.clientWidth;
@@ -95,7 +121,34 @@ async function run() {
         await click('#closeScore');
         await click('#settingsBtn');
         await click('#backToSetup');
-        assert.deepEqual(await counts(), [3, 2]);
+        assert.deepEqual(await counts(), [8, 7]);
+        // Use the narrowest scoreboard with bold three-digit scores and extra-large text.
+        await page.evaluate(() => {
+            const save = JSON.parse(localStorage.carcassonneState);
+            save.gameStarted = true;
+            save.players[0].name = 'Elizabeth-Marie Anderson';
+            save.players[0].score = 119;
+            save.players[1].name = 'Jo';
+            save.players[1].score = 118;
+            localStorage.carcassonneState = JSON.stringify(save);
+            localStorage.layout = 'list';
+            localStorage.scoreStyle = 'bold';
+        });
+        await page.reload();
+        await page.evaluate(() => document.fonts.ready);
+        await page.waitForFunction(() => {
+            const label = document.querySelector('.player-name');
+            return label.classList.contains('wrap-name') &&
+                label.scrollHeight <= label.clientHeight + 2 && label.scrollWidth <= label.clientWidth;
+        });
+        const sizes = () => page.evaluate(() => [...document.querySelectorAll('.player-name')]
+            .map(label => parseFloat(getComputedStyle(label).fontSize)));
+        const narrow = await sizes();
+        assert.ok(narrow[0] >= 16 && narrow[0] < narrow[1]);
+        assert.equal(await page.locator('.player-name').first().getAttribute('title'), 'Elizabeth-Marie Anderson');
+        await page.setViewportSize({width: 1366, height: 768});
+        await page.waitForFunction(() => parseFloat(getComputedStyle(document.querySelector('.player-name')).fontSize) > 30);
+        assert.equal((await sizes())[1], 69);
         assert.deepEqual(errors, []);
         console.log('TV, tablet, phone, shared scoring and simulated wake lock checks passed');
     } finally {

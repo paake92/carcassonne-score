@@ -1,6 +1,6 @@
 // Bump this revision whenever a cached file changes.
 const prefix = "carcassonne-score:" + self.registration.scope + ":";
-const cacheName = prefix + "2";
+const cacheName = prefix + "4";
 const assets = [
     "index.html", "styles.css", "game-store.js", "app.js",
     "fonts/almendrasc-AlmendraSC-Regular.ttf", "fonts/imfellenglishsc-IMFeENsc28P.ttf",
@@ -60,4 +60,33 @@ self.addEventListener("fetch", event => {
         const range = request.headers.get("Range");
         return range && url.pathname.endsWith(".mp3") ? audioRange(cached, range) : cached;
     })());
+});
+
+// Audit every required entry, repairing only missing files. Do not mix in
+// assets from an incoming release while it is waiting for activation.
+async function verifyFiles() {
+    const cache = await caches.open(cacheName);
+    const results = await Promise.all([...urls].map(async url => {
+        const response = await cache.match(url);
+        if (response?.ok) return true;
+        if (self.registration.waiting || self.registration.installing) return false;
+        try {
+            const fresh = await fetch(url, { cache: "reload" });
+            if (!fresh.ok) return false;
+            await cache.put(url, fresh);
+            return true;
+        } catch {
+            return false;
+        }
+    }));
+    return results.every(Boolean);
+}
+
+let checking;
+self.addEventListener("message", event => {
+    if (event.data?.type === "activate") event.waitUntil(self.skipWaiting());
+    if (event.data?.type === "verify") {
+        checking ??= verifyFiles().catch(() => false).finally(() => checking = null);
+        event.waitUntil(checking.then(ready => event.source.postMessage({ type: "verified", ready })));
+    }
 });

@@ -17,13 +17,13 @@ let darkMode = false;
 let boldScoreStyle = false;
 // Keep scoring usable when browser storage is blocked or full.
 let storageWarningShown = false;
-function storage(key, value) {
+function storage(key, value, quiet = false) {
     try {
         if (value === undefined) return localStorage.getItem(key);
         localStorage.setItem(key, value);
         return true;
     } catch {
-        if (!storageWarningShown) {
+        if (!quiet && !storageWarningShown) {
             storageWarningShown = true;
             showPrompt("Storage unavailable", "Browser storage unavailable. Changes may be lost on reload.");
         }
@@ -250,6 +250,7 @@ function applyLayout() {
 layoutChoice.onchange = () => {
     storage("layout", layoutChoice.value);
     applyLayout();
+    fitNames();
     if (selectedPlayer && gameStarted) {
         setSettingsOpen(false);
         render(false);
@@ -263,9 +264,9 @@ function setWidth(w) {
 
 scoreDialog.oncancel = event => {
     event.preventDefault();
-    cancelScore();
+    dismissScore();
 };
-document.getElementById("closeScore").onclick = cancelScore;
+document.getElementById("closeScore").onclick = dismissScore;
 
 /* ---- KEEP SCREEN AWAKE ---- */
 const wakeToggle = document.getElementById("wakeToggle");
@@ -274,8 +275,31 @@ let keepAwake = storage("keepAwake") !== "off";
 let wakeLock = null;
 let requestingWake = false;
 
+const wakeRetry = document.getElementById("wakeRetry");
+const wakeDelays = [1000, 4000, 12000];
+let wakeAttempts = 0;
+let retryTimer;
+let wakeGeneration = 0;
+
 function wantsWakeLock() {
     return keepAwake && gameStarted && document.visibilityState === "visible";
+}
+
+function wakeFailed() {
+    if (!wantsWakeLock()) return;
+    wakeStatus.textContent = "Unavailable · Screen may sleep";
+    wakeRetry.hidden = false;
+}
+
+function scheduleWakeRetry() {
+    if (!wantsWakeLock()) return;
+    if (wakeAttempts >= wakeDelays.length) return wakeFailed();
+    const delay = wakeDelays[wakeAttempts++];
+    wakeStatus.textContent = "Paused by device · Retrying in " + delay / 1000 + "s";
+    retryTimer = setTimeout(() => {
+        retryTimer = null;
+        syncWakeLock();
+    }, delay);
 }
 
 async function syncWakeLock() {
@@ -287,34 +311,55 @@ async function syncWakeLock() {
         return;
     }
     if (!wantsWakeLock()) {
+        wakeGeneration++;
+        clearTimeout(retryTimer);
+        retryTimer = null;
+        wakeAttempts = 0;
+        wakeRetry.hidden = true;
         wakeStatus.textContent = keepAwake ? "Waiting for active gameplay" : "";
         const oldLock = wakeLock;
         wakeLock = null;
         if (oldLock) await oldLock.release().catch(() => {});
         return;
     }
-    if (wakeLock || requestingWake) return;
+    if (wakeLock || requestingWake || retryTimer) return;
+    const generation = wakeGeneration;
     requestingWake = true;
+    wakeRetry.hidden = true;
     wakeStatus.textContent = "Requesting…";
     try {
         const lock = await navigator.wakeLock.request("screen");
-        if (!wantsWakeLock()) {
+        if (generation !== wakeGeneration || !wantsWakeLock()) {
             await lock.release();
             return;
         }
+        if (lock.released) return scheduleWakeRetry();
         wakeLock = lock;
+        const acquired = performance.now();
         wakeStatus.textContent = "Active";
         lock.addEventListener("release", () => {
             if (wakeLock !== lock) return;
             wakeLock = null;
-            wakeStatus.textContent = "Paused by device · Toggle off and on to retry";
+            // Repeated immediate releases must not cause an endless request loop.
+            if (performance.now() - acquired >= 30000) wakeAttempts = 0;
+            scheduleWakeRetry();
         }, { once: true });
-    } catch {
-        if (wantsWakeLock()) wakeStatus.textContent = "Unavailable · Toggle off and on to retry";
+    } catch (error) {
+        if (generation === wakeGeneration) {
+            if (wakeAttempts && error.name !== "NotAllowedError") scheduleWakeRetry();
+            else wakeFailed();
+        }
     } finally {
         requestingWake = false;
+        if (generation !== wakeGeneration && wantsWakeLock()) syncWakeLock();
     }
 }
+
+wakeRetry.onclick = event => {
+    event.stopPropagation();
+    wakeAttempts = 0;
+    syncWakeLock();
+};
 
 wakeToggle.onclick = () => {
     keepAwake = !keepAwake;
@@ -322,6 +367,66 @@ wakeToggle.onclick = () => {
     syncWakeLock();
 };
 document.addEventListener("visibilitychange", syncWakeLock);
+
+// Measure against the selected layout and text size, never the last fitted size.
+const nameWidths = new WeakMap();
+const nameObserver = new ResizeObserver(entries => {
+    const changed = [];
+    for (const { target, contentRect } of entries) {
+        if (nameWidths.get(target) === contentRect.width) continue;
+        nameWidths.set(target, contentRect.width);
+        changed.push(target);
+    }
+    fitNames(changed);
+});
+
+function fitNames(labels = document.querySelectorAll(".player-name")) {
+    const visible = [...labels].filter(label => label.isConnected);
+    for (const label of visible) {
+        label.style.removeProperty("font-size");
+        label.classList.remove("wrap-name");
+    }
+    const adjustments = [];
+    for (const label of visible) {
+        if (label.scrollWidth <= label.clientWidth) continue;
+        const style = getComputedStyle(label);
+        const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+        const size = parseFloat(style.fontSize);
+        const available = label.clientWidth - padding;
+        const ratio = (available - 1) / (label.scrollWidth - padding);
+        const minimum = Math.min(size, Math.max(16, size * 0.6));
+        adjustments.push([label, Math.max(minimum, Math.floor(size * ratio))]);
+    }
+    for (const [label, size] of adjustments) {
+        label.style.fontSize = size + "px";
+        label.classList.add("wrap-name");
+    }
+    // A long surname may need a little more room after wrapping.
+    for (const [label, size] of adjustments) {
+        if (size <= 16 || label.scrollHeight <= label.clientHeight + 2) continue;
+        let low = 16;
+        let high = Math.floor(size);
+        while (low < high) {
+            const middle = Math.ceil((low + high) / 2);
+            label.style.fontSize = middle + "px";
+            if (label.scrollHeight > label.clientHeight + 2) high = middle - 1;
+            else low = middle;
+        }
+        label.style.fontSize = low + "px";
+    }
+}
+
+function setPlayerName(label, name) {
+    if (label.textContent === name && label.title === name) return;
+    label.textContent = name;
+    label.title = name;
+    nameObserver.observe(label);
+    if (label.isConnected) fitNames([label]);
+}
+
+window.addEventListener("resize", () => fitNames());
+document.fonts.ready.then(() => fitNames());
+document.fonts.addEventListener("loadingdone", () => fitNames());
 
 const playerScale = document.getElementById("playerScale");
 function applyPlayerScale() {
@@ -332,6 +437,7 @@ if (!playerScale.value) playerScale.value = "1";
 applyPlayerScale();
 playerScale.onchange = () => {
     applyPlayerScale();
+    fitNames();
     storage("playerScale", playerScale.value);
 };
 
@@ -346,6 +452,8 @@ function setSettingsOpen(open) {
     settingsBtn.setAttribute("aria-expanded", String(open));
     if (open) {
         settingsPanel.scrollTop = 0;
+        checkOfflineFiles();
+        if (navigator.onLine && registration && !registration.waiting) registration.update().catch(() => {});
         document.getElementById("closeSettings").focus({ preventScroll: true });
     } else if (settingsPanel.contains(document.activeElement)) {
         settingsBtn.focus({ preventScroll: true });
@@ -397,11 +505,32 @@ function createPlayer(index) {
 
 
 /* ---- PLAYER ACTIONS ---- */
+function colorTaken(color, except) {
+    return players.some(p => p !== except && p.color.toLowerCase() === color.toLowerCase());
+}
+
+function normalizedName(name, player) {
+    if (name.trim()) return name.trim();
+    let number = players.indexOf(player) + 1;
+    while (players.some(p => p !== player && p.name.toLowerCase() === "player " + number)) number++;
+    return "Player " + number;
+}
+
+function duplicates(names) {
+    const keys = names.map(name => name.trim().toLowerCase()).filter(Boolean);
+    return new Set(keys).size !== keys.length;
+}
+
+function checkNames() {
+    document.getElementById("setupWarning").hidden = gameStarted || !duplicates(players.map(p => p.name));
+}
+
 function addPlayer() {
+    if (gameStarted || players.length >= COLORS.length) return;
     let index = 1;
-    while (players.some(p => p.name === "Player " + index || p.id === String(index))) index++;
+    while (players.some(p => p.name.toLowerCase() === "player " + index || p.id === String(index))) index++;
     const player = createPlayer(index);
-    player.color = COLORS.find(c => !players.some(p => p.color === c)) || player.color;
+    player.color = COLORS.find(c => !colorTaken(c));
     players.push(player);
     render();
 }
@@ -467,10 +596,28 @@ function renderScores() {
     });
 }
 
+function signed(value) {
+    return (value >= 0 ? "+" : "") + value;
+}
+
 function updatePending(p) {
     const card = cardMap.get(p.id).querySelector(".details") || scoreContent;
     const total = pendingTotal(p);
-    card.querySelector(".pending-score").textContent = (total >= 0 ? "+" : "") + total;
+    card.querySelector(".pending-score").textContent = signed(total);
+    const recipients = [p, ...players.filter(other => p.sharedWith.includes(other.id))];
+    const summary = card.querySelector(".recipients");
+    summary.hidden = recipients.length === 1;
+    if (!summary.hidden && !summary.childElementCount) {
+        for (const other of recipients) {
+            const row = document.createElement("span");
+            row.style.setProperty("--color", other.color);
+            row.textContent = other.name;
+            summary.appendChild(row);
+        }
+    }
+    card.querySelector('[data-action="apply"]').textContent = recipients.length > 1
+        ? "Confirm " + signed(total) + " each · " + recipients.length + " players"
+        : "✅ Confirm";
     const calculation = card.querySelector(".calculation");
     calculation.hidden = !p.terms.length;
     calculation.querySelector("span").textContent = breakdown(p) + " =";
@@ -503,6 +650,7 @@ function applyScore(id) {
         }
         playSound("confirm", 0.25);
     }
+    clearDraft(source);
     selectedPlayer = null;
     renderScores();
     if (points && navigator.vibrate) navigator.vibrate(20);
@@ -524,29 +672,39 @@ document.getElementById("undoAction").onclick = e => {
     e.stopPropagation();
     const action = latestAction();
     if (!action) return;
-    for (const p of players) {
-        if (p.history.at(-1)?.action === action) p.score -= p.history.pop().points;
-    }
-    renderScores();
+    if (!allowUndo("global")) return;
+    commit(() => {
+        for (const p of players) {
+            if (p.history.at(-1)?.action === action) p.score -= p.history.pop().points;
+        }
+        renderScores();
+    });
 };
 
 async function rematch() {
     if (players.length < 2) return;
     if (!await showPrompt("Start a rematch?", "Keep player names and colors and clear all scores and history.", "Start rematch")) return;
-    checkpoint();
-    for (const p of players) {
-        p.score = 0;
-        p.history = [];
-    }
-    selectedPlayer = null;
-    gameStarted = true;
-    setSettingsOpen(false);
-    render();
+    await commit(() => {
+        games.newRound();
+        for (const p of players) {
+            p.score = 0;
+            p.history = [];
+            clearDraft(p);
+        }
+        selectedPlayer = null;
+        gameStarted = true;
+        setSettingsOpen(false);
+        render();
+    }, "game");
 }
 
 let previousMode;
 function applyGameModeUI() {
     app.dataset.count = players.length;
+    const add = document.getElementById("addPlayerBtn");
+    add.disabled = players.length >= COLORS.length;
+    add.textContent = add.disabled ? "11-player limit reached" : "+ Add Player";
+    checkNames();
     if (previousMode !== gameStarted) {
         previousMode = gameStarted;
         app.dataset.layout = gameStarted ? layoutChoice.value : "list";
@@ -568,30 +726,43 @@ function applyGameModeUI() {
     document.getElementById("rematchOption").hidden = players.length < 2;
 }
 
-function cancelScore() {
-    selectedPlayer = null;
+function clearDraft(p) {
+    p.terms = [];
+    p.sharedWith = [];
+    p.mode = "add";
+}
 
+function dismissScore() {
+    selectedPlayer = null;
     render(false);
+}
+
+function cancelScore() {
+    const p = players.find(p => p.id === selectedPlayer);
+    if (p) clearDraft(p);
+    dismissScore();
 }
 
 
 async function resetGame() {
     if (!await showPrompt("Reset game?", "Remove all players, scores and history and return to setup with two new players.", "Reset game", true)) return;
 
-    checkpoint();
-    players = [];
-    selectedPlayer = null;
+    await commit(() => {
+        games.newRound();
+        players = [];
+        selectedPlayer = null;
 
-    gameStarted = false;
-    setSettingsOpen(false);
-    players.push(createPlayer(1));
-    players.push(createPlayer(2));
-    render();
+        gameStarted = false;
+        setSettingsOpen(false);
+        players.push(createPlayer(1));
+        players.push(createPlayer(2));
+        render();
+    }, "game");
 }
 
 function changeColor(id, col) {
     const p = players.find(p => p.id === id);
-    if (!p) return;
+    if (!p || !COLORS.includes(col) || colorTaken(col, p)) return;
     p.color = col;
     render(false, true);
 }
@@ -611,32 +782,48 @@ document.getElementById("editNames").onclick = () => {
         row.appendChild(input);
         nameFields.appendChild(row);
     });
+    nameFields.oninput();
     nameEditor.showModal();
     nameFields.scrollTop = 0;
 };
 
+nameFields.oninput = () => {
+    const names = [...nameFields.querySelectorAll("input")].map(input => input.value);
+    document.getElementById("duplicateWarning").hidden = !duplicates(names);
+};
 document.getElementById("cancelNames").onclick = () => nameEditor.close();
 document.getElementById("nameForm").onsubmit = event => {
     event.preventDefault();
     const names = new FormData(event.currentTarget);
-    for (const p of players) p.name = names.get(p.id).trim() || p.name;
     nameEditor.close();
-    render(false, true);
+    commit(() => {
+        for (const p of players) p.name = normalizedName(names.get(p.id), p);
+        render(false, true);
+    });
 };
 
 function changeName(id, name) {
     const p = players.find(pl => pl.id === id);
     if (!p) return;
 
-    p.name = name;
+    p.name = normalizedName(name, p);
+    checkNames();
 
     // Update the visible player header text without full render when possible
     const nameEl = document.querySelector(`.player-header[data-id="${id}"] .player-name`);
-    if (nameEl) nameEl.textContent = name;
+    if (nameEl) setPlayerName(nameEl, p.name);
 
     saveState();
 }
 
+
+const lastUndo = new Map();
+function allowUndo(key) {
+    const now = performance.now();
+    if (now - (lastUndo.get(key) ?? -Infinity) < 400) return false;
+    lastUndo.set(key, now);
+    return true;
+}
 
 function undoLast(id) {
     const p = players.find(pl => pl.id === id);
@@ -648,31 +835,129 @@ function undoLast(id) {
 
 const games = GameStore.open(storage, createPlayer);
 const restoreOption = document.getElementById("restoreOption");
+const restoreRoster = document.getElementById("restoreRoster");
+let noticeTimer;
+
+function notifyGame(message) {
+    const notice = document.getElementById("syncNotice");
+    clearTimeout(noticeTimer);
+    notice.textContent = message;
+    notice.hidden = false;
+    noticeTimer = setTimeout(() => notice.hidden = true, 5000);
+}
+
+function showRestoreOptions() {
+    restoreOption.hidden = !games.previous();
+    restoreRoster.hidden = !games.previous(true);
+}
+
+// An incoming committed game replaces scores, never another tab's unfinished taps.
+function syncGame() {
+    if (!games.changed()) return;
+    const round = games.currentRound();
+    const loaded = games.load();
+    if (!loaded.game) {
+        location.reload();
+        return;
+    }
+    gameRevision++;
+    const next = loaded.game;
+    if (round === next.round && next.gameStarted && gameStarted) {
+        for (const p of next.players) {
+            const old = players.find(other => other.id === p.id);
+            if (!old) continue;
+            p.terms = old.terms;
+            p.mode = old.mode;
+            p.sharedWith = old.sharedWith.filter(id => next.players.some(other => other.id === id));
+        }
+    } else {
+        selectedPlayer = null;
+    }
+    if (!next.players.some(p => p.id === selectedPlayer)) selectedPlayer = null;
+    if (promptBox.open) promptBox.close("cancel");
+    if (nameEditor.open) nameEditor.close();
+    players = next.players;
+    for (const p of players) p.name = normalizedName(p.name, p);
+    gameStarted = next.gameStarted;
+    showRestoreOptions();
+    render(true, false);
+    notifyGame(loaded.message || "Game updated in another tab. Check scores before continuing.");
+}
+
+// Hold the lock only for synchronous reads and writes, never while a dialog is open.
+function withGameLock(work) {
+    if (navigator.locks) return navigator.locks.request("carcassonne-score:save", work);
+    return work();
+}
+
+let gameRevision = 0;
+let queuedChanges = 0;
+window.addEventListener("beforeunload", event => {
+    if (queuedChanges > 0) {
+        event.preventDefault();
+        event.returnValue = true;
+    }
+});
+
+async function commit(change, backup = null) {
+    const revision = gameRevision;
+    function run(skipBackup) {
+        if (revision !== gameRevision || games.changed()) {
+            syncGame();
+            notifyGame("Another tab changed the game. Your last change was not applied.");
+            return false;
+        }
+        if (backup && !skipBackup && !games.checkpoint(players, gameStarted, backup === "roster")) {
+            return true;
+        }
+        change();
+        if (backup) showRestoreOptions();
+        return false;
+    }
+    async function attempt(skipBackup) {
+        queuedChanges++;
+        try {
+            return await withGameLock(() => run(skipBackup));
+        } finally {
+            queuedChanges--;
+        }
+    }
+    const failed = await attempt(false);
+    if (failed && await showPrompt("Backup failed", "The current game could not be backed up. Continuing may permanently lose scores.", "Continue without backup", true)) {
+        await attempt(true);
+    }
+}
+
+window.addEventListener("storage", event => {
+    if (event.key === "carcassonneState" || event.key === null) withGameLock(syncGame);
+});
+window.addEventListener("pageshow", () => withGameLock(syncGame));
 
 function saveState() {
-    games.save(players, gameStarted);
+    if (!games.save(players, gameStarted)) notifyGame("Changes could not be saved.");
 }
 
-function checkpoint() {
-    games.checkpoint(players, gameStarted);
-    restoreOption.hidden = !games.previous();
-}
-
-restoreOption.onclick = async () => {
-    const previous = games.previous();
+async function restore(roster) {
+    const previous = games.previous(roster);
     if (!previous) return;
     const time = new Date(previous.savedAt).toLocaleString();
-    const roster = previous.players.map(p => (p.name || "Unnamed") + " — " + p.score).join("\n");
-    const message = time + "\n\n" + (roster || "Empty setup") +
-        "\n\nYour current game will become the previous game.";
-    if (!await showPrompt("Restore previous game?", message, "Restore game")) return;
-    checkpoint();
-    players = previous.players;
-    gameStarted = previous.gameStarted;
-    selectedPlayer = null;
-    setSettingsOpen(false);
-    render();
-};
+    const names = previous.players.map(p => (p.name || "Unnamed") + " — " + p.score).join("\n");
+    const message = time + "\n\n" + (names || "Empty setup") +
+        "\n\nThis replaces all players and scores. The current game will take this backup’s place.";
+    if (!await showPrompt(roster ? "Restore previous roster?" : "Restore previous game?", message, "Restore game")) return;
+    await commit(() => {
+        games.newRound();
+        players = previous.players;
+        for (const p of players) p.name = normalizedName(p.name, p);
+        gameStarted = previous.gameStarted;
+        selectedPlayer = null;
+        setSettingsOpen(false);
+        render();
+    }, roster ? "roster" : "game");
+}
+
+restoreOption.onclick = () => restore(false);
+restoreRoster.onclick = () => restore(true);
 
 function toggleMode(id) {
     const p = players.find(pl => pl.id === id);
@@ -698,10 +983,11 @@ async function removePlayer(id) {
     if (hasScoringData && !await showPrompt("Remove player?",
         'Remove "' + p.name + '" and delete their score and history?', "Remove", true)) return;
 
-    checkpoint();
-    players = players.filter(pl => pl.id !== id);
-    selectedPlayer = null;
-    render();
+    await commit(() => {
+        players = players.filter(pl => pl.id !== id);
+        selectedPlayer = null;
+        render();
+    }, "roster");
 }
 
 
@@ -734,6 +1020,7 @@ function render(sort = true, persist = sort) {
     const ids = new Set(players.map(p => p.id));
     for (const [id, card] of cardMap) {
         if (!ids.has(id)) {
+            nameObserver.unobserve(card.querySelector(".player-name"));
             card.remove();
             cardMap.delete(id);
         }
@@ -757,11 +1044,7 @@ function render(sort = true, persist = sort) {
         }
 
         const isOpen = selectedPlayer === p.id;
-        if (!isOpen || !gameStarted) {
-            p.terms = [];
-            p.sharedWith = [];
-            p.mode = "add";
-        }
+        if (!gameStarted) clearDraft(p);
         const isBlackMeeple =
             p.color.toLowerCase() === "#1a1a1a" ||
             p.color.toLowerCase() === "#000000";
@@ -770,6 +1053,11 @@ function render(sort = true, persist = sort) {
         card.style.setProperty("--wood-dark", shadeColor(p.color, -45));
 
         card.classList.toggle("open", isOpen);
+        if (!isOpen && p.terms.length) {
+            card.dataset.draft = "Pending " + signed(pendingTotal(p));
+        } else {
+            delete card.dataset.draft;
+        }
         card.classList.toggle("black-meeple", isBlackMeeple);
 
         const history = isOpen && gameStarted && p.history.length
@@ -785,6 +1073,8 @@ function render(sort = true, persist = sort) {
             card.querySelector(".meeple path").setAttribute("fill", p.color);
             card.querySelector(".details")?.remove();
         } else {
+            const previousName = card.querySelector(".player-name");
+            if (previousName) nameObserver.unobserve(previousName);
             card.innerHTML = `
     <div class="player-header" data-action="toggle" data-id="${p.id}">
         ${!gameStarted ? meepleSVG(p.color) : ""}
@@ -819,7 +1109,9 @@ function render(sort = true, persist = sort) {
                         Color:
                         <div class="color-picker">
                             ${COLORS.map(c => `
-                                <button class="color-swatch ${c === p.color ? "active" : ""}"
+                                <button class="color-swatch ${c.toLowerCase() === p.color.toLowerCase() ? "active" : ""}"
+                                        ${colorTaken(c, p) ? "disabled" : ""}
+                                        title="${colorTaken(c, p) ? "Color already in use" : "Choose color"}"
                                         data-action="color"
                                         data-id="${p.id}"
                                         data-value="${c}"
@@ -895,11 +1187,12 @@ function render(sort = true, persist = sort) {
                             <button data-action="backspace" data-id="${p.id}" aria-label="Remove last term">⌫</button>
                         </div>
                         <div class="pending-score" aria-live="polite"></div>
+                        <div class="recipients" hidden></div>
 
                         <button class="score-btn"
                                 data-action="apply"
                                 data-id="${p.id}">
-                            ✅ Confirm${p.sharedWith.length ? " for " + (1 + p.sharedWith.length) + " players" : ""}
+                            ✅ Confirm
                         </button>
 
                         <button class="score-btn"
@@ -928,11 +1221,15 @@ function render(sort = true, persist = sort) {
         </div>
 
     `);
-        card.querySelector(".player-name").textContent = p.name;
+        setPlayerName(card.querySelector(".player-name"), p.name);
         if (isOpen && !gameStarted) {
             const input = card.querySelector("input");
             input.value = p.name;
-            input.oninput = () => changeName(p.id, input.value);
+            input.oninput = () => {
+                const name = input.value;
+                commit(() => changeName(p.id, name));
+            };
+            input.onblur = () => input.value = normalizedName(input.value, p);
         }
         if (isOpen && gameStarted) updatePending(p);
         if (isOpen && gameStarted && players.length > 1) {
@@ -1013,7 +1310,7 @@ function handlePlayerClick(e) {
         }
 
         case "apply":
-            applyScore(id);
+            commit(() => applyScore(id));
             break;
 
         case "cancel":
@@ -1025,12 +1322,12 @@ function handlePlayerClick(e) {
             break;
 
         case "undo":
-            undoLast(id);
+            if (allowUndo("player:" + id)) commit(() => undoLast(id));
             break;
 
         case "color":
             playSound("color", 0.25);
-            changeColor(id, el.dataset.value);
+            commit(() => changeColor(id, el.dataset.value));
             break;
     }
 }
@@ -1041,7 +1338,7 @@ document.getElementById("toggleDarkModeBtn").onclick = toggleDarkMode;
 document.getElementById("toggleSeasonBtn").onclick = toggleSeason;
 document.getElementById("toggleScoreStyleBtn").onclick = toggleScoreStyle;
 document.getElementById("toggleSoundBtn").onclick = toggleSound;
-document.getElementById("backToSetup").onclick = resumeSetup;
+document.getElementById("backToSetup").onclick = () => commit(resumeSetup);
 document.getElementById("rematchOption").onclick = rematch;
 document.getElementById("resetOption").onclick = resetGame;
 
@@ -1049,19 +1346,21 @@ document.getElementById("resetOption").onclick = resetGame;
 const loaded = games.load();
 if (loaded.game) {
     players = loaded.game.players;
+    for (const p of players) p.name = normalizedName(p.name, p);
     gameStarted = loaded.game.gameStarted;
 } else {
     players.push(createPlayer(1));
     players.push(createPlayer(2));
 }
-restoreOption.hidden = !games.previous();
-render();
+showRestoreOptions();
+render(true, false);
+if (!loaded.game || loaded.migrate || loaded.message) commit(saveState);
 if (loaded.message && !promptBox.open) showPrompt("Saved game", loaded.message);
 
-document.getElementById("addPlayerBtn").onclick = addPlayer;
+document.getElementById("addPlayerBtn").onclick = () => commit(addPlayer);
 document.getElementById("resetBtn").onclick = resetGame;
 
-document.getElementById("startGameBtn").onclick = () => {
+document.getElementById("startGameBtn").onclick = () => commit(() => {
     if (players.length < 2) {
         showPrompt("Game setup", "At least 2 players required");
         return;
@@ -1071,7 +1370,7 @@ document.getElementById("startGameBtn").onclick = () => {
     selectedPlayer = null;
 
     render();
-};
+});
 
 document.body.dataset.theme = darkMode ? "dark" : "light";
 applyBackground();
@@ -1088,24 +1387,78 @@ document.addEventListener("click", e => {
 
 document.body.addEventListener("click", e => {
     if (selectedPlayer !== null && !e.target.closest(".player-card, #settingsBtn, #settingsPanel, #controls, dialog")) {
-        cancelScore();
+        dismissScore();
     }
 });
 
-if ("serviceWorker" in navigator && location.protocol !== "file:") {
-    const status = document.getElementById("offlineStatus");
-    status.textContent = "Preparing offline files…";
-    navigator.serviceWorker.register("./sw.js").then(registration => {
-        const worker = registration.installing;
-        if (worker) worker.addEventListener("statechange", () => {
-            if (worker.state === "redundant" && !registration.active) {
-                status.textContent = "Offline files unavailable. Reconnect and reload.";
-            }
-        });
-        return navigator.serviceWorker.ready;
-    }).then(() => {
-        status.textContent = "Ready for offline use";
-    }).catch(() => {
-        status.textContent = "Offline files unavailable. Reconnect and reload.";
+const updateNotice = document.getElementById("updateNotice");
+const updateOption = document.getElementById("updateOption");
+const offlineStatus = document.getElementById("offlineStatus");
+let registration;
+let waitingUpdate;
+let requestedUpdate = false;
+
+function checkOfflineFiles() {
+    const active = registration?.active;
+    if (!active) return;
+    offlineStatus.textContent = "Checking offline files…";
+    active.postMessage({ type: "verify" });
+}
+
+function offerUpdate(worker) {
+    if (!worker || worker === waitingUpdate) return;
+    waitingUpdate = worker;
+    updateNotice.hidden = false;
+    updateOption.hidden = false;
+}
+
+function watchInstall(worker) {
+    if (!worker) return;
+    worker.addEventListener("statechange", () => {
+        if (worker.state === "installed" && navigator.serviceWorker.controller) offerUpdate(worker);
+        if (worker.state === "redundant" && !registration.active) {
+            offlineStatus.textContent = "Offline files unavailable. Reconnect and reload.";
+        }
     });
+}
+
+async function installUpdate() {
+    if (players.some(p => p.terms.length) &&
+        !await showPrompt("Unconfirmed points", "Updating reloads the scoreboard and clears pending calculations. Confirm scores first or discard the calculations.", "Discard and update", true)) return;
+    await withGameLock(() => {
+        requestedUpdate = true;
+        if (waitingUpdate?.state === "installed") waitingUpdate.postMessage({ type: "activate" });
+        else location.reload();
+    });
+}
+
+document.getElementById("installUpdate").onclick = installUpdate;
+updateOption.onclick = installUpdate;
+document.getElementById("laterUpdate").onclick = () => updateNotice.hidden = true;
+
+if ("serviceWorker" in navigator && location.protocol !== "file:") {
+    offlineStatus.textContent = "Preparing offline files…";
+    navigator.serviceWorker.addEventListener("message", event => {
+        if (event.data?.type !== "verified" || event.source !== registration?.active) return;
+        offlineStatus.textContent = event.data.ready
+            ? "Ready for offline use"
+            : "Offline files incomplete. Reconnect to repair.";
+    });
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (requestedUpdate) location.reload();
+        else if (waitingUpdate) {
+            updateOption.textContent = "Reload updated app";
+            updateOption.hidden = false;
+        }
+    });
+    navigator.serviceWorker.register("./sw.js").then(reg => {
+        registration = reg;
+        if (reg.waiting) offerUpdate(reg.waiting);
+        watchInstall(reg.installing);
+        reg.addEventListener("updatefound", () => watchInstall(reg.installing));
+        return navigator.serviceWorker.ready;
+    }).then(checkOfflineFiles).catch(() => {
+        offlineStatus.textContent = "Offline files unavailable. Reconnect and reload.";
+    });
+    window.addEventListener("online", checkOfflineFiles);
 }

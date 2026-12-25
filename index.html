@@ -18,11 +18,19 @@
         <button id="resetBtn">Reset Game</button>
     </div>
 
+    <div id="setupWarning" hidden role="status">Some players share a name. Use their colors to tell them apart.</div>
+    <div id="updateNotice" hidden>
+        New version available
+        <button id="installUpdate">Update now</button>
+        <button id="laterUpdate">Later</button>
+    </div>
+    <div id="syncNotice" role="status" hidden></div>
     <div id="app">
         <div id="lastAction" hidden><button id="undoAction"></button></div>
         <div id="playersContainer"></div>
     </div>
 
+    <button id="wakeRetry" hidden>Screen may sleep · Retry</button>
     <button id="settingsBtn" aria-controls="settingsPanel" aria-expanded="false" aria-label="Settings">⚙️</button>
     <aside id="settingsPanel" aria-label="Settings" hidden>
         <button id="closeSettings" aria-label="Close settings">✕</button>
@@ -62,8 +70,11 @@
             <button id="backToSetup">Back to setup</button>
             <button id="rematchOption">Rematch · Keep players</button>
             <button id="restoreOption" hidden>Restore previous game</button>
+            <button id="restoreRoster" hidden>Restore previous roster</button>
             <button id="resetOption">Reset game</button>
         </section>
+        <button id="updateOption" hidden>Update available</button>
+        <small id="appVersion">Version 1.1.1</small>
         <small id="offlineStatus" role="status"></small>
     </aside>
 
@@ -79,6 +90,7 @@
         <h2 id="nameTitle">Edit player names</h2>
         <form id="nameForm" autocomplete="off">
             <div id="nameFields"></div>
+            <p id="duplicateWarning" hidden>Some players share a name. Use their colors to tell them apart.</p>
             <div class="name-actions">
                 <button type="button" id="cancelNames">Cancel</button>
                 <button type="submit" id="saveNames">Save names</button>

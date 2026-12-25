@@ -94,3 +94,26 @@ test('rescues readable scores from damaged old saves without a recovery copy', (
     assert.equal(game.gameStarted, false);
     assert.equal(data.carcassonneStateBackup, raw);
 });
+
+test('stale save and checkpoint writes cannot replace a newer game', () => {
+    const { games, data } = fixture();
+    games.save([defaults(1), defaults(2)], true);
+    const second = GameStore.open((key, value) => {
+        if (value === undefined) return data[key] ?? null;
+        data[key] = value;
+        return true;
+    }, defaults);
+    const stale = second.load().game.players;
+    games.save([{ ...defaults(1), score: 9 }, defaults(2)], true);
+    assert.equal(second.changed(), true);
+    assert.equal(second.save(stale, true), false);
+    assert.equal(second.checkpoint(stale, true), false);
+    assert.equal(second.load().game.players[0].score, 9);
+    assert.equal(second.changed(), false);
+});
+
+test('backup verification rejects silently dropped writes', () => {
+    const games = GameStore.open((key, value) => value === undefined ? null : true, defaults);
+    assert.equal(games.checkpoint([defaults(1)], false), false);
+    assert.equal(games.checkpoint([defaults(1)], false, true), false);
+});

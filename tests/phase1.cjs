@@ -12,7 +12,10 @@ async function run() {
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
         page.setDefaultTimeout(4000);
-        const click = selector => page.locator(selector).click();
+        const click = async selector => {
+            await page.click(selector);
+            await page.evaluate(() => navigator.locks.request('carcassonne-score:save', () => {}));
+        };
         const tap = (action, value) => click('.open ' + (action === 'score' ? '.score-num' : '') + '[data-action="' + action + '"]' +
             (value === undefined ? '' : '[data-value="' + value + '"]'));
         const open = id => click('.player-header[data-id="' + id + '"]');
@@ -45,7 +48,7 @@ async function run() {
         await click('.player-card:last-child button[data-action="toggle"]');
         await page.fill('.open input', 'Extra');
         await click(remove);
-        assert.equal(await page.evaluate(() => JSON.parse(localStorage.carcassonnePrevious).players.at(-1).name), 'Extra');
+        assert.equal(await page.evaluate(() => JSON.parse(localStorage.carcassonneRoster).players.at(-1).name), 'Extra');
         await page.reload();
         assert.equal(await page.locator('.player-card').count(), 2);
         await click('.player-card:first-child button[data-action="toggle"]');
@@ -130,6 +133,7 @@ async function run() {
         await click('#undoAction');
         await scores([13, 13, 0]);
         assert.match(await page.textContent('#undoAction'), /Alex, B <Red>/);
+        await page.waitForTimeout(420);
         await click('#undoAction');
         await scores([0, 0, 0]);
         assert.equal(await page.isVisible('#undoAction'), false);

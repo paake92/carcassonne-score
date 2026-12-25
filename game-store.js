@@ -6,10 +6,12 @@ const GameStore = (() => {
     const COPY = "carcassonneRecovery";
     const PREVIOUS = "carcassonnePrevious";
 
-    function encode(players, gameStarted) {
+    const ROSTER = "carcassonneRoster";
+    function encode(players, gameStarted, round) {
         return JSON.stringify({
             version: VERSION,
             savedAt: Date.now(),
+            round,
             gameStarted,
             players: players.map(({ id, name, color, score, history, createdAt }) =>
                 ({ id, name, color, score, history, createdAt }))
@@ -65,6 +67,7 @@ const GameStore = (() => {
         return {
             players,
             gameStarted: players.length >= 2 && (legacy ? legacyStarted : data.gameStarted),
+            round: typeof data.round === "string" ? data.round : "",
             savedAt: data.savedAt
         };
     }
@@ -95,6 +98,12 @@ const GameStore = (() => {
 
     function open(storage, defaults) {
         let readOnly = false;
+        let expected = storage(MAIN);
+        let round = "";
+        const changed = () => storage(MAIN) !== expected;
+        function newRound() {
+            round = globalThis.crypto?.randomUUID?.() || Date.now() + "-" + Math.random();
+        }
         function read(key) {
             try {
                 return decode(storage(key), storage("gameStarted") === "true", defaults);
@@ -105,6 +114,7 @@ const GameStore = (() => {
 
         function load() {
             const raw = storage(MAIN);
+            expected = raw;
             let data;
             if (raw !== null) {
                 try {
@@ -113,13 +123,17 @@ const GameStore = (() => {
                         readOnly = true;
                         return { message: "This save needs a newer app. Reload the latest version. Your save is protected and changes in this session will not be saved." };
                     }
-                    return { game: decode(raw, storage("gameStarted") === "true", defaults) };
+                    const game = decode(raw, storage("gameStarted") === "true", defaults);
+                    round = game.round;
+                    return { game, migrate: Array.isArray(data) };
                 } catch {
                     // Preserve the damaged original separately from both usable backups.
                     storage("carcassonneStateBackup", raw);
                 }
             }
-            const game = read(COPY) || read(PREVIOUS);
+            const fallback = [read(PREVIOUS), read(ROSTER)].filter(Boolean).sort((a,b) => b.savedAt - a.savedAt);
+            const game = read(COPY) || fallback[0];
+            if (game) round = game.round;
             if (game) return { game, message: "The main save was unavailable. Your game was recovered from a local backup." };
             const partial = salvage(data, defaults);
             if (partial) return { game: partial, message: "Only part of this save could be recovered. Check players and scores in setup before resuming." };
@@ -128,16 +142,26 @@ const GameStore = (() => {
         }
 
         function save(players, started) {
-            if (readOnly) return;
-            const raw = encode(players, started);
-            if (storage(MAIN, raw) !== null) storage(COPY, raw);
+            if (readOnly || changed()) return false;
+            const raw = encode(players, started, round);
+            if (!storage(MAIN, raw)) return false;
+            expected = raw;
+            storage(COPY, raw);
+            return true;
         }
 
-        function checkpoint(players, started) {
-            if (!readOnly) storage(PREVIOUS, encode(players, started));
+        function checkpoint(players, started, roster = false) {
+            if (readOnly || changed()) return false;
+            const key = roster ? ROSTER : PREVIOUS;
+            const raw = encode(players, started, round);
+            return !!storage(key, raw, true) && storage(key) === raw && !!read(key);
         }
 
-        return { load, save, checkpoint, previous: () => readOnly ? null : read(PREVIOUS) };
+        return {
+            load, save, checkpoint, changed, newRound,
+            currentRound: () => round,
+            previous: (roster = false) => readOnly ? null : read(roster ? ROSTER : PREVIOUS)
+        };
     }
 
     return { open };

@@ -2,7 +2,7 @@
   "name": "carcassonne-score",
   "private": true,
   "scripts": {
-    "test": "node --test tests/store.test.cjs && node tests/phase1.cjs && node tests/layouts.cjs && node tests/offline.cjs"
+    "test": "node --test tests/store.test.cjs && node tests/phase1.cjs && node tests/layouts.cjs && node tests/stability.cjs && node tests/offline.cjs"
   },
   "devDependencies": {
     "playwright-core": "1.66.1"
