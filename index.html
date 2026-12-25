@@ -3,6 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Carcassonne Score Tracker</title>
     <link href="https://fonts.googleapis.com/css2?family=IM+Fell+English+SC&display=swap" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Almendra+SC&display=swap" rel="stylesheet">
@@ -123,6 +124,8 @@
         }
 
         #app {
+            container-type: inline-size;
+            padding-bottom: 80px;
             margin: 0 auto;
             transition: max-width 0.25s ease;
         }
@@ -669,7 +672,26 @@
             margin: 0;
         }
 
-        @media (max-width: 520px) {
+        @container (max-width: 520px) {
+            .player-name {
+                font-size: clamp(22px, 7cqi, 36px);
+                padding-left: 6px;
+            }
+
+            .meeple {
+                width: 11cqi;
+                height: 11cqi;
+            }
+
+            .score-panel {
+                gap: 6px;
+            }
+
+            .score-value {
+                font-size: 13cqi;
+                padding-right: 6px;
+            }
+
             .scoring-grid {
                 grid-template-columns: 1fr;
             }
@@ -726,7 +748,7 @@
             ❄️ Season: <span id="seasonState">Summer</span>
         </div>
 
-        <div class="settings-option" onclick="enterEditMode()">
+        <div class="settings-option" id="editPlayersOption" onclick="setEditMode(true)">
             ✏️ Edit Players
         </div>
     </div>
@@ -736,11 +758,23 @@
         let darkMode = false;
         let editMode = false;
         let boldScoreStyle = false;
-        let gameStarted = false;
-        let season = localStorage.getItem("season") || "summer";
+        // Keep scoring usable when browser storage is blocked or full.
+        let storageWarningShown = false;
+        function storage(key, value) {
+            try {
+                if (value === undefined) return localStorage.getItem(key);
+                localStorage.setItem(key, value);
+            } catch {
+                if (!storageWarningShown) {
+                    storageWarningShown = true;
+                    alert("Browser storage unavailable. Changes may be lost on reload.");
+                }
+                return null;
+            }
+        }
 
-
-        gameStarted = localStorage.getItem("gameStarted") === "true";
+        let gameStarted = storage("gameStarted") === "true";
+        let season = storage("season") === "winter" ? "winter" : "summer";
 
         function applyBackground() {
             const isDark = document.body.dataset.theme === "dark";
@@ -767,7 +801,7 @@
             document.getElementById("seasonState").textContent =
                 season === "summer" ? "Summer" : "Winter";
 
-            localStorage.setItem("season", season);
+            storage("season", season);
             applyBackground();
         }
 
@@ -779,13 +813,13 @@
             document.getElementById("scoreStyleState").textContent =
                 boldScoreStyle ? "Bold" : "Tile";
 
-            localStorage.setItem("scoreStyle", boldScoreStyle ? "bold" : "tile");
+            storage("scoreStyle", boldScoreStyle ? "bold" : "tile");
         }
 
         const cardMap = new Map();
 
 
-        const savedScoreStyle = localStorage.getItem("scoreStyle");
+        const savedScoreStyle = storage("scoreStyle");
         if (savedScoreStyle === "bold") {
             boldScoreStyle = true;
             document.body.dataset.scoreStyle = "bold";
@@ -796,26 +830,21 @@
 
         const editBtn = document.getElementById("editBtn");
 
-        editBtn.onclick = (e) => {
-            e.stopPropagation();
-            editMode = !editMode;
+        editBtn.onclick = () => setEditMode(!editMode);
 
-            editBtn.classList.toggle("active", editMode);
-
-            // Close open player panels when switching mode
-            selectedPlayer = null;
-            render(false);
-        };
-
-        function enterEditMode() {
-            editMode = true;
+        function setEditMode(enabled) {
+            if (gameStarted) return;
+            editMode = enabled;
+            settingsPanel.style.display = "none";
             selectedPlayer = null;
             render(false);
         }
 
+        let scrollTimer;
         function scrollPlayerIntoView(id) {
-            // wait for render + FLIP
-            setTimeout(() => {
+            clearTimeout(scrollTimer);
+            scrollTimer = setTimeout(() => {
+                if (selectedPlayer !== id) return;
                 const card = document.querySelector(
                     `.player-header[data-id="${id}"]`
                 )?.closest(".player-card");
@@ -831,16 +860,17 @@
                     top: y,
                     behavior: "smooth"
                 });
-            }, 120); // must be > FLIP duration
+            }, 120);
         }
 
 
 
         // Load on startup
-        const savedTheme = localStorage.getItem("theme");
+        const savedTheme = storage("theme");
         if (savedTheme === "dark") {
             darkMode = true;
             document.body.dataset.theme = "dark";
+            document.getElementById("themeState").textContent = "Dark";
         }
 
         // Save on toggle
@@ -851,9 +881,9 @@
             document.getElementById("themeState").textContent =
                 darkMode ? "Dark" : "Light";
 
-            localStorage.setItem("theme", darkMode ? "dark" : "light");
+            storage("theme", darkMode ? "dark" : "light");
 
-            applyBackground(); // 🔑 THIS WAS MISSING
+            applyBackground();
         }
 
 
@@ -910,29 +940,26 @@
             score: new Audio("sounds/ui-pop-sound-316482.mp3"),
             confirm: new Audio("sounds/bell1-445873.mp3"),
             color: new Audio("sounds/minimalist-button-hover-sound-effect-399749.mp3"),
-            cancel: new Audio("sounds/cancel.mp3"),
-            toggle: new Audio("sounds/toggle.mp3"),
-            open: new Audio("sounds/open.mp3"),
-            remove: new Audio("sounds/remove.mp3"),
         };
 
-        let soundEnabled = true;
+        let soundEnabled = storage("sound") !== "off";
 
         function toggleSound() {
             soundEnabled = !soundEnabled;
+            storage("sound", soundEnabled ? "on" : "off");
+            updateSoundUI();
+            if (soundEnabled) playSound("click", 0.2);
+        }
 
+        updateSoundUI();
+        function updateSoundUI() {
             document.getElementById("soundState").textContent =
                 soundEnabled ? "On" : "Off";
 
             document.getElementById("soundIcon").textContent =
                 soundEnabled ? "🔊" : "🔇";
 
-            // Optional feedback click (only when turning ON)
-            if (soundEnabled) {
-                playSound("click", 0.2);
-            }
         }
-
 
         function playSound(name, volume = 0.4) {
             if (!soundEnabled) return;
@@ -953,12 +980,12 @@
         let selectedPlayer = null;
 
         /* ---- WIDTH SETTINGS ---- */
-        const width = localStorage.getItem("uiWidth") || "900px";
+        const width = storage("uiWidth") || "900px";
         document.getElementById("app").style.maxWidth = width;
 
         function setWidth(w) {
             document.getElementById("app").style.maxWidth = w;
-            localStorage.setItem("uiWidth", w);
+            storage("uiWidth", w);
             document.getElementById("settingsPanel").style.display = "none";
         }
 
@@ -975,14 +1002,14 @@
 
         function createPlayer(index) {
             return {
-                id: crypto.randomUUID(),
+                id: globalThis.crypto?.randomUUID?.() ?? String(index),
                 name: `Player ${index}`,
                 color: COLORS[(index - 1) % COLORS.length],
                 score: 0,
                 tmpScore: 0,
                 history: [],
                 mode: "add",
-                createdAt: Date.now() + Math.random() // 🔑 stable tiebreaker
+                createdAt: Math.max(Date.now(), ...players.map(p => p.createdAt + 1))
             };
         }
 
@@ -990,20 +1017,16 @@
 
         /* ---- PLAYER ACTIONS ---- */
         function addPlayer() {
-            players.push(createPlayer(players.length + 1));
+            let index = 1;
+            while (players.some(p => p.name === "Player " + index || p.id === String(index))) index++;
+            const player = createPlayer(index);
+            player.color = COLORS.find(c => !players.some(p => p.color === c)) || player.color;
+            players.push(player);
             render();
         }
 
 
         function togglePlayer(id) {
-            if (selectedPlayer !== null && selectedPlayer !== id) {
-                const prev = players.find(p => p.id === selectedPlayer);
-                if (prev) {
-                    prev.mode = "add";
-                    prev.tmpScore = 0;
-                }
-            }
-
             const opening = selectedPlayer !== id;
             selectedPlayer = opening ? id : null;
 
@@ -1057,11 +1080,6 @@
         }
 
 
-        function openEditPlayer(id) {
-            selectedPlayer = id;
-            render(false);
-        }
-
         function updateTempScore(id, val) {
             const p = players.find(pl => pl.id === id);
             p.tmpScore += val;
@@ -1082,9 +1100,8 @@
             p.mode = "add";
             selectedPlayer = null;
 
-            if (navigator.vibrate) navigator.vibrate(20);
-
             render();
+            if (navigator.vibrate) navigator.vibrate(20);
         }
 
         function applyGameModeUI() {
@@ -1092,20 +1109,13 @@
             const editBtn = document.getElementById("editBtn");
             const subtitle = document.querySelector(".subtitle");
 
-            if (gameStarted) {
-                controls.style.display = "none";
-                editBtn.style.display = "none";
-                subtitle.style.display = "none";
-                editMode = false;
-                editBtn.classList.remove("active");
-            } else {
-                controls.style.display = "flex";
-                editBtn.style.display = "flex";
-                subtitle.style.display = "block";
-            }
+            controls.style.display = gameStarted ? "none" : "flex";
+            editBtn.style.display = gameStarted ? "none" : "flex";
+            subtitle.style.display = gameStarted ? "none" : "block";
+            document.getElementById("editPlayersOption").hidden = gameStarted;
+            if (gameStarted) editMode = false;
+            editBtn.classList.toggle("active", editMode);
         }
-
-
 
         function cancelScore(id) {
             const p = players.find(pl => pl.id === id);
@@ -1114,7 +1124,7 @@
             p.tmpScore = 0;
             p.mode = "add";
 
-            selectedPlayer = null;   // 🔑 THIS is the missing piece
+            selectedPlayer = null;
 
             render(false);
         }
@@ -1126,31 +1136,19 @@
             players = [];
             selectedPlayer = null;
 
-            cardMap.clear();
-            document.getElementById("playersContainer").innerHTML = "";
-
-            localStorage.removeItem("carcassonneState");
-            localStorage.setItem("gameStarted", "false");
             gameStarted = false;
-
             editMode = false;
-            editBtn.classList.remove("active");
-
+            settingsPanel.style.display = "none";
             players.push(createPlayer(1));
             players.push(createPlayer(2));
-
             render();
         }
-
-
-
-
 
         function changeColor(id, col) {
             const p = players.find(p => p.id === id);
             if (!p) return;
             p.color = col;
-            render(false);
+            render(false, true);
         }
 
         function changeName(id, name) {
@@ -1176,14 +1174,43 @@
         }
 
         function saveState() {
-            localStorage.setItem("carcassonneState", JSON.stringify(players));
+            // A pending entry belongs only to the currently open panel.
+            const saved = players.map(({ tmpScore, mode, ...player }) => player);
+            storage("carcassonneState", JSON.stringify(saved));
+            storage("gameStarted", String(gameStarted));
         }
 
         function loadState() {
-            const s = localStorage.getItem("carcassonneState");
-            if (s) players = JSON.parse(s);
+            const raw = storage("carcassonneState");
+            if (raw === null) return false;
+            try {
+                const saved = JSON.parse(raw);
+                if (!Array.isArray(saved)) throw Error("Invalid roster");
+                const ids = new Set();
+                saved.forEach((p, i) => {
+                    if (!p || typeof p.name !== "string" || !Number.isSafeInteger(p.score)) return;
+                    const player = createPlayer(i + 1);
+                    if (typeof p.id === "string" && /^[a-zA-Z0-9_-]+$/.test(p.id)) player.id = p.id;
+                    while (ids.has(player.id)) player.id += "_";
+                    ids.add(player.id);
+                    player.name = p.name;
+                    player.score = p.score;
+                    if (/^#[0-9a-f]{6}$/i.test(p.color)) player.color = p.color;
+                    if (Array.isArray(p.history) && p.history.every(Number.isSafeInteger)) {
+                        player.history = p.history;
+                    }
+                    if (Number.isFinite(p.createdAt)) player.createdAt = p.createdAt;
+                    players.push(player);
+                });
+                if (players.length === saved.length) return true;
+            } catch (error) {
+                console.warn("Could not load saved game", error);
+            }
+            storage("carcassonneStateBackup", raw);
+            gameStarted = false;
+            alert("Some saved data could not be loaded. The original was backed up in browser storage.");
+            return players.length > 0;
         }
-
 
         function toggleMode(id) {
             const p = players.find(pl => pl.id === id);
@@ -1193,9 +1220,9 @@
 
         function resumeSetup() {
             gameStarted = false;
-            localStorage.setItem("gameStarted", "false");
-            applyGameModeUI();
-            render(false);
+            selectedPlayer = null;
+            settingsPanel.style.display = "none";
+            render(false, true);
         }
 
 
@@ -1231,10 +1258,17 @@
 
 
         /* ---- RENDER ---- */
-        function render(sort = true) {
+        function render(sort = true, persist = sort) {
             const container = document.getElementById("playersContainer");
 
             applyGameModeUI();
+
+            for (const [id, card] of cardMap) {
+                if (!players.some(p => p.id === id)) {
+                    card.remove();
+                    cardMap.delete(id);
+                }
+            }
 
             flipReorder(container, () => {
                 if (sort) players.sort((a, b) => {
@@ -1255,6 +1289,10 @@
                     }
 
                     const isOpen = selectedPlayer === p.id;
+                    if (!isOpen || editMode) {
+                        p.tmpScore = 0;
+                        p.mode = "add";
+                    }
                     const isBlackMeeple =
                         p.color.toLowerCase() === "#1a1a1a" ||
                         p.color.toLowerCase() === "#000000";
@@ -1271,7 +1309,7 @@
 
                     card.innerHTML = `
                 <div class="player-header" data-action="toggle" data-id="${p.id}">
-                    <div class="player-name">${p.name}</div>
+                    <div class="player-name"></div>
                     <div class="score-panel">
                         ${meepleSVG(p.color)}
                         <div class="score-value">${p.score}</div>
@@ -1285,7 +1323,7 @@
                             <div class="row">
                                 <div class="chip">
                                     Name:
-                                    <input value="${p.name}"
+                                    <input
                                         oninput="changeName('${p.id}', this.value)">
                                 </div>
 
@@ -1380,7 +1418,7 @@
                                     </div>
 
                                     <button class="score-btn"
-                                            style="background:#166534; width:70%; padding-top: 20px; padding-bottom: 20px; margin-top: 12px : 8px"
+                                            style="background:#166534; width:70%; padding-top: 20px; padding-bottom: 20px; margin-top: 12px"
                                             data-action="apply"
                                             data-id="${p.id}">
                                         ✅ Confirm
@@ -1413,12 +1451,13 @@
                     </div>
 
                 `;
-                    // 🔑 this MOVES existing nodes
+                    card.querySelector(".player-name").textContent = p.name;
+                    if (editMode) card.querySelector("input").value = p.name;
                     container.appendChild(card);
                 });
             });
 
-            saveState();
+            if (persist) saveState();
         }
 
 
@@ -1434,11 +1473,7 @@
 
             switch (action) {
                 case "toggle":
-                    if (editMode) {
-                        openEditPlayer(id);
-                    } else {
-                        togglePlayer(id);
-                    }
+                    togglePlayer(id);
                     break;
 
                 case "mode":
@@ -1476,14 +1511,13 @@
 
 
         /* INITIAL */
-        loadState();
-
-        if (players.length === 0) {
-            addPlayer();
-            addPlayer();
-        } else {
-            render();
+        const hasSavedRoster = loadState();
+        if (players.length < 2) gameStarted = false;
+        if (!hasSavedRoster) {
+            players.push(createPlayer(1));
+            players.push(createPlayer(2));
         }
+        render();
         document.getElementById("addPlayerBtn").onclick = addPlayer;
         document.getElementById("resetBtn").onclick = resetGame;
 
@@ -1494,7 +1528,7 @@
             }
 
             gameStarted = true;
-            localStorage.setItem("gameStarted", "true");
+            selectedPlayer = null;
 
             render();
         };
@@ -1506,30 +1540,17 @@
             season === "summer" ? "Summer" : "Winter";
 
 
-        document.body.addEventListener("click", e => {
-            if (!e.target.closest(".player-card")) {
-                if (selectedPlayer !== null) {
-                    const p = players.find(pl => pl.id === selectedPlayer);
-                    if (p) {
-                        p.mode = "add";
-                        p.tmpScore = 0;
-                    }
-                }
-                selectedPlayer = null;
-                render(false);
-            }
-        });
-
-        settingsPanel.addEventListener("click", e => {
-            e.stopPropagation();
-        });
-
-        document.addEventListener("click", () => {
-            if (settingsPanel.style.display === "block") {
+        document.addEventListener("click", e => {
+            if (!e.target.closest("#settingsBtn, #settingsPanel")) {
                 settingsPanel.style.display = "none";
             }
-        });
+        }, true);
 
+        document.body.addEventListener("click", e => {
+            if (selectedPlayer !== null && !e.target.closest(".player-card, #settingsPanel, #controls")) {
+                cancelScore(selectedPlayer);
+            }
+        });
 
     </script>
 </body>
